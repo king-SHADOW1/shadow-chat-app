@@ -21,6 +21,16 @@ jobs:
 
       - name: Copy app code
         run: cp -r lib/. scaffold/lib/
+              - name: Set app name and icon
+        run: |
+          sed -i 's/android:label="[^"]*"/android:label="SHADOW CHAT"/' scaffold/android/app/src/main/AndroidManifest.xml
+          if [ -f assets/icon.png ]; then
+            for pair in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+              set -- $pair
+              mkdir -p scaffold/android/app/src/main/res/mipmap-$1
+              convert assets/icon.png -resize ${2}x${2} scaffold/android/app/src/main/res/mipmap-$1/ic_launcher.png
+            done
+          fi
 
       - name: Build APK
         working-directory: scaffold
