@@ -1,0 +1,33 @@
+name: Build SHADOW CHAT
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Create Android project
+        run: flutter create --platforms=android --org com.shadowchat --project-name shadow_chat scaffold
+
+      - name: Copy app code
+        run: cp -r lib/. scaffold/lib/
+
+      - name: Build APK
+        working-directory: scaffold
+        run: flutter build apk --debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadow-chat-apk
+          path: scaffold/build/app/outputs/flutter-apk/app-debug.apk
