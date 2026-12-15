@@ -21,7 +21,8 @@ jobs:
 
       - name: Copy app code
         run: cp -r lib/. scaffold/lib/
-              - name: Set app name and icon
+
+      - name: Set app name and icon
         run: |
           sed -i 's/android:label="[^"]*"/android:label="SHADOW CHAT"/' scaffold/android/app/src/main/AndroidManifest.xml
           if [ -f assets/icon.png ]; then
