@@ -26,7 +26,6 @@ class ShadowApp extends StatelessWidget {
   }
 }
 
-// ---------- الخلفية والشعار ----------
 class GlowBackground extends StatelessWidget {
   const GlowBackground({super.key});
   @override
@@ -43,6 +42,7 @@ class GlowBackground extends StatelessWidget {
   }
 }
 
+// ®KIRA في أول واجهة بس، ومكانها ثابت مش بيتحرك مع الكيبورد
 class KiraMark extends StatelessWidget {
   const KiraMark({super.key});
   @override
@@ -57,25 +57,26 @@ class KiraMark extends StatelessWidget {
 }
 
 class PlaneLogo extends StatelessWidget {
-  final double progress;
+  final double progress; // حركة الدايرة
+  final double appear;   // ظهور الطيارة تدريجي
   final double size;
-  const PlaneLogo({super.key, this.progress = 0.15, required this.size});
+  const PlaneLogo({super.key, this.progress = 0.15, this.appear = 1, required this.size});
   @override
   Widget build(BuildContext context) {
     return SizedBox(
         width: size, height: size,
-        child: CustomPaint(painter: _PlanePainter(progress)));
+        child: CustomPaint(painter: _PlanePainter(progress, appear)));
   }
 }
 
 class _PlanePainter extends CustomPainter {
   final double t;
-  _PlanePainter(this.t);
+  final double appear;
+  _PlanePainter(this.t, this.appear);
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
     final r = size.width / 2 - 8;
-    // الدايرة الخفيفة الشفافة
     canvas.drawCircle(center, r,
         Paint()..color = Colors.white.withValues(alpha: 0.03));
     canvas.drawCircle(
@@ -84,7 +85,7 @@ class _PlanePainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1
           ..color = Colors.white.withValues(alpha: 0.08));
-    // الجزء الأزرق
+    // الجزء الأزرق بيلف ويهدى ويقف
     canvas.drawArc(
         Rect.fromCircle(center: center, radius: r),
         -pi / 2 + t * pi * 2, pi * 0.7, false,
@@ -93,7 +94,6 @@ class _PlanePainter extends CustomPainter {
           ..strokeWidth = 2.5
           ..strokeCap = StrokeCap.round
           ..color = blue);
-    // خط الحركة
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(-0.35 + t * 0.5);
@@ -102,10 +102,10 @@ class _PlanePainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.2
-          ..color = blue.withValues(alpha: 0.5));
+          ..color = blue.withValues(alpha: 0.5 * appear));
     canvas.restore();
-    // الطيارة
-    final s = size.width / 230;
+    // الطيارة بتظهر تدريجي
+    final s = (size.width / 230) * (0.85 + 0.15 * appear);
     final path = Path()
       ..moveTo(center.dx - 62 * s, center.dy + 6 * s)
       ..lineTo(center.dx + 66 * s, center.dy - 44 * s)
@@ -120,11 +120,11 @@ class _PlanePainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.4
           ..strokeJoin = StrokeJoin.round
-          ..color = Colors.white);
+          ..color = Colors.white.withValues(alpha: appear));
   }
 
   @override
-  bool shouldRepaint(_PlanePainter old) => old.t != t;
+  bool shouldRepaint(_PlanePainter old) => old.t != t || old.appear != appear;
 }
 
 Widget primaryButton(String text, VoidCallback onTap) {
@@ -182,7 +182,7 @@ InputDecoration fieldDecoration(String hint) {
   );
 }
 
-// ---------- شاشة البداية: ثانية واحدة ----------
+// ---------- أول واجهة ----------
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
   @override
@@ -192,12 +192,12 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController c = AnimationController(
-      vsync: this, duration: const Duration(seconds: 1))..forward();
+      vsync: this, duration: const Duration(milliseconds: 1400))..forward();
 
   @override
   void initState() {
     super.initState();
-    Timer(const Duration(seconds: 1), () {
+    Timer(const Duration(milliseconds: 1600), () {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 600),
@@ -221,11 +221,26 @@ class _SplashScreenState extends State<SplashScreen>
         Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             AnimatedBuilder(
-                animation: c,
-                builder: (_, __) => PlaneLogo(progress: c.value, size: 230)),
+              animation: c,
+              builder: (_, __) {
+                // الطيارة تظهر تدريجي في أول الحركة
+                final appear = Curves.easeOut.transform(
+                    (c.value / 0.6).clamp(0.0, 1.0));
+                // الدايرة تلف وتهدى وتقف مكانها
+                final spin = Curves.easeOutCubic.transform(c.value);
+                return PlaneLogo(progress: spin * 0.85, appear: appear, size: 230);
+              },
+            ),
             const SizedBox(height: 28),
-            const Text('SHADOW CHAT',
-                style: TextStyle(fontSize: 26, letterSpacing: 6, fontWeight: FontWeight.w300)),
+            AnimatedBuilder(
+              animation: c,
+              builder: (_, child) => Opacity(
+                opacity: ((c.value - 0.4) / 0.6).clamp(0.0, 1.0),
+                child: child,
+              ),
+              child: const Text('SHADOW CHAT',
+                  style: TextStyle(fontSize: 26, letterSpacing: 6, fontWeight: FontWeight.w300)),
+            ),
           ]),
         ),
         const KiraMark(),
@@ -234,7 +249,6 @@ class _SplashScreenState extends State<SplashScreen>
   }
 }
 
-// ---------- الدول ----------
 const countries = <(String, String, String)>[
   ('مصر', '+20', '🇪🇬'), ('السعودية', '+966', '🇸🇦'), ('الإمارات', '+971', '🇦🇪'),
   ('الكويت', '+965', '🇰🇼'), ('قطر', '+974', '🇶🇦'), ('البحرين', '+973', '🇧🇭'),
@@ -274,9 +288,7 @@ class _CountrySheetState extends State<_CountrySheet> {
   String q = '';
   @override
   Widget build(BuildContext context) {
-    final list = countries
-        .where((c) => c.$1.contains(q) || c.$2.contains(q))
-        .toList();
+    final list = countries.where((c) => c.$1.contains(q) || c.$2.contains(q)).toList();
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.8,
       child: Column(children: [
@@ -353,6 +365,8 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // الكيبورد يطلع فوق الشاشة، مفيش حاجة بتتزق ولا بتترفع
+      resizeToAvoidBottomInset: false,
       body: Stack(children: [
         const Positioned.fill(child: GlowBackground()),
         SafeArea(
@@ -392,7 +406,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       keyboardType: TextInputType.phone,
                       textDirection: TextDirection.ltr,
                       textAlign: TextAlign.start,
-                      style: const TextStyle(fontSize: 17),
+                      style: const TextStyle(fontSize: 17, color: Colors.white),
                       decoration: const InputDecoration(
                         hintText: 'رقم الهاتف',
                         hintStyle: TextStyle(color: Colors.white38),
@@ -464,10 +478,11 @@ class _OtpScreenState extends State<OtpScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: Stack(children: [
         const Positioned.fill(child: GlowBackground()),
         SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 28),
             child: Column(children: [
               Align(
@@ -476,7 +491,7 @@ class _OtpScreenState extends State<OtpScreen> {
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.arrow_back)),
               ),
-              const SizedBox(height: 30),
+              const SizedBox(height: 20),
               const PlaneLogo(size: 110),
               const SizedBox(height: 24),
               Text('الكود اتبعت على ${widget.channel}',
@@ -496,11 +511,30 @@ class _OtpScreenState extends State<OtpScreen> {
                       child: TextField(
                         controller: boxes[i],
                         focusNode: nodes[i],
+                        autofocus: i == 0,
                         keyboardType: TextInputType.number,
                         textAlign: TextAlign.center,
                         maxLength: 1,
-                        style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-                        decoration: fieldDecoration('').copyWith(counterText: ''),
+                        style: const TextStyle(
+                            fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+                        decoration: InputDecoration(
+                          counterText: '',
+                          filled: true,
+                          fillColor: Colors.white.withValues(alpha: 0.05),
+                          // من غير حشو جانبي عشان الرقم يبان في النص
+                          contentPadding: EdgeInsets.zero,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide(
+                                  color: Colors.white.withValues(alpha: 0.12))),
+                          enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide(
+                                  color: Colors.white.withValues(alpha: 0.12))),
+                          focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(color: blue)),
+                        ),
                         onChanged: (v) {
                           if (v.isNotEmpty && i < 5) nodes[i + 1].requestFocus();
                           if (v.isEmpty && i > 0) nodes[i - 1].requestFocus();
@@ -520,12 +554,10 @@ class _OtpScreenState extends State<OtpScreen> {
                     : 'لم يصلك الكود؟ إعادة الإرسال',
                 style: TextStyle(color: seconds > 0 ? Colors.white38 : blue),
               ),
-              const Spacer(),
-              const SizedBox(height: 60),
             ]),
           ),
         ),
-        const KiraMark(),
+        // مفيش ®KIRA هنا
       ]),
     );
   }
@@ -546,10 +578,11 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       body: Stack(children: [
         const Positioned.fill(child: GlowBackground()),
         SafeArea(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(horizontal: 28),
             child: Column(children: [
               const SizedBox(height: 50),
@@ -571,12 +604,16 @@ class _SetupScreenState extends State<SetupScreen> {
               const Text('أهلًا بيك في SHADOW CHAT',
                   style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
               const SizedBox(height: 36),
-              TextField(controller: name, decoration: fieldDecoration('اسمك')),
+              TextField(
+                  controller: name,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: fieldDecoration('اسمك')),
               const SizedBox(height: 14),
               TextField(
                 controller: username,
                 textDirection: TextDirection.ltr,
                 textAlign: TextAlign.start,
+                style: const TextStyle(color: Colors.white),
                 decoration: fieldDecoration('@اسم المستخدم'),
               ),
               const SizedBox(height: 28),
@@ -591,18 +628,14 @@ class _SetupScreenState extends State<SetupScreen> {
                   (_) => false,
                 );
               }),
-              const Spacer(),
-              const SizedBox(height: 60),
             ]),
           ),
         ),
-        const KiraMark(),
       ]),
     );
   }
 }
 
-// ---------- الرئيسية ----------
 class ChatItem {
   final String name;
   final String last;
@@ -683,7 +716,9 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        child: TextField(decoration: fieldDecoration('دور على حد')),
+        child: TextField(
+            style: const TextStyle(color: Colors.white),
+            decoration: fieldDecoration('دور على حد')),
       ),
       Expanded(
         child: ListView.builder(
@@ -840,14 +875,10 @@ class _HomeScreenState extends State<HomeScreen> {
         onTap: () => Navigator.of(context).pushAndRemoveUntil(
             MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false),
       ),
-      const SizedBox(height: 30),
-      const Center(child: Text('®KIRA',
-          style: TextStyle(color: Colors.white38, letterSpacing: 3, fontSize: 12))),
     ]);
   }
 }
 
-// ---------- المحادثة ----------
 class ChatScreen extends StatefulWidget {
   final String name;
   final bool online;
@@ -950,6 +981,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 Expanded(
                   child: TextField(
                     controller: input,
+                    style: const TextStyle(color: Colors.white),
                     decoration: fieldDecoration('اكتب رسالة'),
                     onSubmitted: (_) => send(),
                   ),
