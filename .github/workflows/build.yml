@@ -25,6 +25,7 @@ jobs:
       - name: Set app name and icon
         run: |
           sed -i 's/android:label="[^"]*"/android:label="SHADOW CHAT"/' scaffold/android/app/src/main/AndroidManifest.xml
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
           if [ -f assets/icon.png ]; then
             for pair in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
               set -- $pair
