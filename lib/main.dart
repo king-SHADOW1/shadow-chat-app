@@ -282,7 +282,7 @@ Widget ghostButton(String text, VoidCallback onTap) {
 InputDecoration fieldDecoration(String hint, {IconData? icon}) {
   return InputDecoration(
     hintText: hint,
-    hintStyle: const TextStyle(color: Colors.white45),
+    hintStyle: const TextStyle(color: Colors.white54),
     prefixIcon: icon == null ? null : Icon(icon, color: Colors.white54, size: 21),
     filled: true,
     fillColor: Colors.white.withValues(alpha: 0.06),
@@ -629,7 +629,7 @@ class _AuthScreenState extends State<AuthScreen> {
             style: const TextStyle(fontSize: 16, color: Colors.white),
             decoration: const InputDecoration(
               hintText: 'رقم الهاتف',
-              hintStyle: TextStyle(color: Colors.white45),
+              hintStyle: TextStyle(color: Colors.white54),
               border: InputBorder.none,
               contentPadding: EdgeInsets.symmetric(horizontal: 16),
             ),
@@ -1219,7 +1219,7 @@ class _HomeScreenState extends State<HomeScreen> {
             style: const TextStyle(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
               hintText: 'ابحث عن محادثة أو مجموعة أو قناة',
-              hintStyle: const TextStyle(color: Colors.white45, fontSize: 13),
+              hintStyle: const TextStyle(color: Colors.white54, fontSize: 13),
               prefixIcon: const Icon(Icons.search_rounded, size: 19, color: Colors.white54),
               filled: true,
               fillColor: Colors.white.withValues(alpha: 0.06),
