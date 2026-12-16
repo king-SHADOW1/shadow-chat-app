@@ -1,4 +1,4 @@
-name: Build SHADOW CHAT
+name: Build Shadow Chat
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
 
       - name: Set app name, icon and splash color
         run: |
-          sed -i 's/android:label="[^"]*"/android:label="SHADOW CHAT"/' scaffold/android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="Shadow Chat"/' scaffold/android/app/src/main/AndroidManifest.xml
           printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<layer-list xmlns:android="http://schemas.android.com/apk/res/android"><item android:drawable="@android:color/transparent" /></layer-list>' > /dev/null
           cat > scaffold/android/app/src/main/res/drawable/launch_background.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
