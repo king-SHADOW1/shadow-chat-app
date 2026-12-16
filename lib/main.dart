@@ -918,7 +918,7 @@ class _ResetState extends State<ResetPasswordScreen> {
                 field(confirm, 'تأكيد كلمة السر'),
                 const SizedBox(height: 20),
                 primaryButton('حفظ وتسجيل الدخول', () {
-                  if (password.text.length < 6) return toast(context, 'كلمة السر قصيرة');
+                    if (password.text.length < 6) return toast(context, 'كلمة السر قصيرة');
                   if (password.text != confirm.text) {
                     return toast(context, 'كلمتا السر غير متطابقتين');
                   }
@@ -1062,7 +1062,7 @@ class ChatItem {
   String last, time, inviteCode;
   int unread, bgIndex;
   bool online, pinned, muted, joined, blocked, isPublic, linkEnabled;
-  bool smartMod;
+  bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;
   String smartLevel;
   final bool verified, owner, ai;
   final ChatType type;
@@ -1301,11 +1301,20 @@ class _HomeState extends State<HomeScreen> {
                   : (c.joined ? 'مغادرة المجموعة' : 'انضمام إلى المجموعة'),
               style: TextStyle(color: c.joined ? Colors.redAccent : context.fg)),
           onTap: () {
-            setState(() => c.joined = !c.joined);
+            setState(() { c.joined = !c.joined; if (c.type == ChatType.group) c.leftGroup = !c.joined; });
             Navigator.pop(context);
-            toast(context, c.joined ? 'تم الانضمام' : 'تمت المغادرة');
+            toast(context, c.joined ? 'تم الانضمام' : 'خرجت، المحادثة موجودة والرسايل الجديدة مش هتوصلك');
           },
         ),
+      ListTile(
+        leading: modernIcon(Icons.delete_outline_rounded, size: 36, color: Colors.redAccent),
+        title: Text(c.type == ChatType.channel ? 'حذف القناة من عندي' : 'حذف الدردشة', style: TextStyle(color: Colors.redAccent)),
+        onTap: () {
+          setState(() { chats.remove(c); channels.remove(c); });
+          Navigator.pop(context);
+          toast(context, 'تم حذف الدردشة');
+        },
+      ),
       const SizedBox(height: 12),
     ]));
   }
@@ -1649,6 +1658,10 @@ class _HomeState extends State<HomeScreen> {
                               fontWeight: c.unread > 0 && !c.muted
                                   ? FontWeight.bold : FontWeight.w500)),
                     ),
+                    if (c.verified || c.owner) ...[
+                      const SizedBox(width: 4),
+                      verifiedBadge(owner: c.owner, size: 14),
+                    ],
                     if (c.pinned) ...[
                       const SizedBox(width: 5),
                       Icon(Icons.push_pin_outlined, size: 12, color: context.sub),
@@ -1666,7 +1679,9 @@ class _HomeState extends State<HomeScreen> {
                   Text(
                     c.blocked
                         ? 'محظور'
-                        : c.type != ChatType.direct && !c.joined
+                        : c.leftGroup
+                            ? 'خرجت من المجموعة'
+                            : c.type != ChatType.direct && !c.joined
                             ? '${c.members} · لم تنضم بعد'
                             : c.last,
                     maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -2743,7 +2758,7 @@ class _CreateState extends State<CreateScreen> {
   bool get isChannel => widget.type == ChatType.channel;
 
   void create() {
-    final s = slug.text.trim().toLowerCase();
+     final s = slug.text.trim().toLowerCase();
     if (name.text.trim().isEmpty) return toast(context, 'أدخل الاسم');
     if (isPublic) {
       if (!RegExp(r'^[a-z][a-z0-9_]{3,19}$').hasMatch(s)) {
@@ -2859,7 +2874,7 @@ class _InfoState extends State<InfoScreen> {
             ? 'معلومات القناة'
             : 'الملف الشخصي';
     Widget row(IconData icon, String text, {Color? color, VoidCallback? onTap}) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
           child: Glass(
             radius: 18,
             child: ListTile(
@@ -2876,21 +2891,18 @@ class _InfoState extends State<InfoScreen> {
         const Positioned.fill(child: Bg()),
         SafeArea(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 30),
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 30),
             children: [
-              Row(children: [
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Row(children: [
                 IconButton(onPressed: () => Navigator.pop(context),
                     icon: Icon(Icons.arrow_back_rounded, color: context.fg)),
                 Text(title,
                     style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.fg)),
-              ]),
+              ])),
               const SizedBox(height: 10),
               Container(
-                decoration: BoxDecoration(
-                  color: context.card,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: context.line),
-                ),
+                width: double.infinity,
+                decoration: BoxDecoration(color: context.card),
                 child: Column(children: [
                   Stack(
                     clipBehavior: Clip.none,
@@ -2932,6 +2944,10 @@ class _InfoState extends State<InfoScreen> {
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     Text(c.name,
                         style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: context.fg)),
+                    if (c.verified || c.owner) ...[
+                      const SizedBox(width: 6),
+                      verifiedBadge(owner: c.owner, size: 19),
+                    ],
                   ]),
                   const SizedBox(height: 4),
                   Text(c.type == ChatType.direct ? '@  ${c.slug}' : c.members,
@@ -2952,7 +2968,7 @@ class _InfoState extends State<InfoScreen> {
               const SizedBox(height: 16),
               if (c.type != ChatType.direct)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                   child: Glass(
                     radius: 18,
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -3000,17 +3016,18 @@ class _InfoState extends State<InfoScreen> {
                     ]),
                   ),
                 ),
-              if (c.type != ChatType.direct)
+              if (c.type == ChatType.group || (c.type == ChatType.channel && c.myRole != 'عضو'))
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                   child: Glass(
                     radius: 18,
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(c.type == ChatType.group ? 'الأعضاء' : 'المشتركون',
+                      Text(c.type == ChatType.group ? 'الأعضاء' : 'المشرفون والمالك',
                           style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: context.fg)),
                       const SizedBox(height: 8),
                       for (int i = 0; i < c.memberList.length; i++)
+                        if (c.type != ChatType.channel || c.memberList[i].$2 != 'عضو')
                         ListTile(
                           dense: true,
                           contentPadding: EdgeInsets.zero,
@@ -3024,12 +3041,13 @@ class _InfoState extends State<InfoScreen> {
                           onTap: () {
                             final target = c.memberList[i];
                             if (target.$1 == 'أنت') return;
+                            if (c.type == ChatType.channel) { toast(context, 'لا يستطيع أحد طرد أحد من القناة'); return; }
                             if (target.$2 != 'عضو') {
                               toast(context, 'لا يمكن طرد ${target.$2 == 'المالك' ? 'المالك' : 'مشرف'}');
                               return;
                             }
                             if (c.myRole == 'عضو') {
-                              toast(context, 'الصلاحية دي للمشرفين بس');
+                              toast(context, 'هذه الصلاحية للمشرفين فقط');
                               return;
                             }
                             showModalBottomSheet(context: context, backgroundColor: context.card,
@@ -3065,7 +3083,7 @@ class _InfoState extends State<InfoScreen> {
                 ),
               if (c.type == ChatType.group)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                   child: Glass(
                     radius: 18,
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -3114,6 +3132,32 @@ class _InfoState extends State<InfoScreen> {
                     ]),
                   ),
                 ),
+              if (c.type == ChatType.group && c.myRole != 'عضو')
+                row(Icons.lock_outline_rounded, c.adminsOnly ? 'فتح الكتابة للجميع' : 'الكتابة للمشرفين فقط',
+                    onTap: () { setState(() => c.adminsOnly = !c.adminsOnly); toast(context, c.adminsOnly ? 'المشرفون فقط يستطيعون الكتابة' : 'الكتابة مفتوحة للجميع'); }),
+              if (c.type == ChatType.channel && c.myRole != 'عضو') ...[
+                row(Icons.emoji_emotions_outlined, c.reactionsEnabled ? 'إلغاء التفاعلات' : 'تفعيل التفاعلات',
+                    onTap: () { setState(() => c.reactionsEnabled = !c.reactionsEnabled); toast(context, c.reactionsEnabled ? 'التفاعلات مفعلة' : 'أُلغيت التفاعلات'); }),
+                row(Icons.admin_panel_settings_outlined, 'دعوة مشرف برابط', onTap: () {
+                  final link = 'https://shadow.chat/admin/${randomCode()}';
+                  showModalBottomSheet(context: context, backgroundColor: context.card,
+                    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+                    builder: (_) => SafeArea(child: Padding(padding: const EdgeInsets.all(20),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text('رابط دعوة مشرف', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.fg)),
+                        const SizedBox(height: 8),
+                        Text(link, textDirection: TextDirection.ltr, style: TextStyle(color: primary, fontSize: 13)),
+                        const SizedBox(height: 8),
+                        Text('من يصله الرابط يقبل أو يرفض، ولا يصبح مشرفًا إلا بعد القبول', style: TextStyle(color: context.sub, fontSize: 12)),
+                        const SizedBox(height: 14),
+                        primaryButton('نسخ الرابط', () { Clipboard.setData(ClipboardData(text: link)); Navigator.pop(context); toast(context, 'تم نسخ رابط الدعوة'); }),
+                        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                          TextButton(onPressed: () { Navigator.pop(context); toast(context, 'قبل الدعوة وأصبح مشرفًا'); }, child: Text('محاكاة قبول', style: TextStyle(color: primary))),
+                          TextButton(onPressed: () { Navigator.pop(context); toast(context, 'رفض الدعوة'); }, child: Text('محاكاة رفض', style: TextStyle(color: context.sub))),
+                        ]),
+                      ]))));
+                }),
+              ],
               row(c.muted ? Icons.notifications_none_rounded : Icons.notifications_off_outlined,
                   c.muted ? 'إلغاء الكتم' : 'كتم الإشعارات', onTap: () {
                 setState(() => c.muted = !c.muted);
@@ -3143,7 +3187,7 @@ class _InfoState extends State<InfoScreen> {
                   if (c.joined && c.type == ChatType.group && c.myRole == 'المالك') {
                     final others = c.memberList.where((m) => m.$1 != 'أنت').toList();
                     if (others.isEmpty) {
-                      toast(context, 'مفيش حد تنقل له الملكية');
+                      toast(context, 'لا يوجد من تنقل إليه الملكية');
                       return;
                     }
                     showModalBottomSheet(context: context, backgroundColor: context.card,
@@ -3151,7 +3195,7 @@ class _InfoState extends State<InfoScreen> {
                           borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
                       builder: (_) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
                         const SizedBox(height: 14),
-                        Text('انقل الملكية قبل ما تخرج',
+                        Text('انقل الملكية قبل أن تغادر',
                             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.fg)),
                         for (final m in others)
                           ListTile(
@@ -3167,7 +3211,7 @@ class _InfoState extends State<InfoScreen> {
                                 c.joined = false;
                               });
                               Navigator.pop(context);
-                              toast(context, 'بقت الملكية مع ${m.$1} وخرجت من المجموعة');
+                              toast(context, 'أصبحت الملكية مع ${m.$1} وغادرت المجموعة');
                             },
                           ),
                         const SizedBox(height: 12),
@@ -3367,6 +3411,8 @@ class StickerItem {
 }
 
 class Msg {
+  int reposts = 0;
+  String? adminNote;
   String text;
   final bool mine, sticker, system, voice;
   final String time;
@@ -3466,7 +3512,7 @@ class _ChatState extends State<ChatScreen> {
       Timer(const Duration(milliseconds: 900), () {
         if (!mounted) return;
         setState(() => messages.add(Msg(
-            'تمام، ده مثال على الكود:\n```dart\nvoid main() {\n  print(\'أهلًا من Shadow Chat\');\n}\n```\nولما نربط النموذج الحقيقي هيرد عليك كده على: "$text"',
+            'حسنًا، هذا مثال على الكود:\n```dart\nvoid main() {\n  print(\'أهلًا من Shadow Chat\');\n}\n```\nوعند ربط النموذج الحقيقي سيرد عليك بهذه الطريقة على: "$text"',
             false, 'الآن')));
       });
     }
@@ -3554,12 +3600,12 @@ class _ChatState extends State<ChatScreen> {
   }
   Widget _aiAction(IconData icon, VoidCallback onTap, {bool active = false}) => GestureDetector(
         onTap: onTap,
-        child: Container(width: 34, height: 34, margin: const EdgeInsets.only(left: 6),
+        child: Container(width: 28, height: 28, margin: const EdgeInsets.only(left: 6),
           decoration: BoxDecoration(shape: BoxShape.circle,
             color: context.card.withValues(alpha: 0.92),
             border: Border.all(color: context.line),
             boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 8, offset: const Offset(0, 3))]),
-          child: Icon(icon, size: 17, color: active ? primary : context.sub)));
+          child: Icon(icon, size: 14, color: active ? primary : context.sub)));
   void dislikeReason(Msg m) {
     var thanked = false;
     void thanks() {
@@ -3570,8 +3616,8 @@ class _ChatState extends State<ChatScreen> {
           borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
       builder: (_) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
         const SizedBox(height: 14),
-        Text('إيه السبب؟', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.fg)),
-        for (final r in ['إجابة غير صحيحة', 'مش ده اللي قصدته', 'طويلة زيادة', 'أسلوبها مش عاجبني', 'سبب تاني'])
+        Text('ما السبب؟', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.fg)),
+        for (final r in ['إجابة غير صحيحة', 'ليس هذا ما قصدته', 'طويلة أكثر من اللازم', 'لا يعجبني أسلوبها', 'سبب آخر'])
           ListTile(title: Text(r, style: TextStyle(color: context.fg)),
               onTap: () { Navigator.pop(context); thanks(); }),
         TextButton(onPressed: () { Navigator.pop(context); thanks(); },
@@ -3581,6 +3627,22 @@ class _ChatState extends State<ChatScreen> {
   }
   void messageOptions(Msg m) {
     if (m.deletedForAll || m.system) return;
+        if (widget.item.type == ChatType.channel) {
+      if (!widget.item.reactionsEnabled) { toast(context, 'ألغى المشرف التفاعلات'); return; }
+      showModalBottomSheet(context: context, backgroundColor: context.card,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+        builder: (_) => SafeArea(child: Padding(padding: const EdgeInsets.symmetric(vertical: 18),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            for (final r in ['❤️', '🔥', '👍', '😮', '😂', '👏'])
+              GestureDetector(onTap: () { setState(() => m.reaction = m.reaction == r ? null : r); Navigator.pop(context); },
+                child: Container(width: 46, height: 46, alignment: Alignment.center,
+                  decoration: BoxDecoration(shape: BoxShape.circle,
+                    color: m.reaction == r ? primary.withValues(alpha: 0.22) : Colors.transparent,
+                    border: Border.all(color: m.reaction == r ? primary : Colors.transparent, width: 2)),
+                  child: Text(r, style: TextStyle(fontSize: 25)))),
+          ]))));
+      return;
+    }
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -3633,8 +3695,8 @@ class _ChatState extends State<ChatScreen> {
                 Navigator.pop(context);
                 toast(context, 'تم حفظ الملصق');
               }),
-            _optionTile(Icons.ios_share_rounded, 'إعادة توجيه', () {
-              Navigator.pop(context);
+            _optionTile(Icons.repeat_rounded, 'إعادة توجيه', () {        
+               Navigator.pop(context);
               forwardMessage(m);
             }),
             _optionTile(Icons.copy_outlined, 'نسخ', () {
@@ -3960,7 +4022,7 @@ class _ChatState extends State<ChatScreen> {
         clipBehavior: Clip.none,
         children: [
           Container(
-            margin: EdgeInsets.only(bottom: widget.item.ai && !m.mine && !m.deletedForAll ? 30 : 10),
+            margin: EdgeInsets.only(bottom: widget.item.type == ChatType.channel ? 24 : widget.item.ai && !m.mine && !m.deletedForAll && m == messages.lastWhere((x) => !x.mine && !x.system, orElse: () => m) ? 36 : 10),
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 7),
             constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.74),
             decoration: BoxDecoration(
@@ -4029,6 +4091,10 @@ class _ChatState extends State<ChatScreen> {
                   ])
                 else
                   _messageBody(m),
+                if (widget.item.type == ChatType.channel && m.adminNote != null && widget.item.myRole != 'عضو')
+                  Container(margin: const EdgeInsets.only(top: 8), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(color: primary.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+                    child: Text('للمشرفين: ${m.adminNote}', style: TextStyle(fontSize: 12, color: context.fg))),
                 const SizedBox(height: 3),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   if (m.saved) ...[
@@ -4046,12 +4112,12 @@ class _ChatState extends State<ChatScreen> {
               ],
             ),
           ),
-          if (widget.item.ai && !m.mine && !m.deletedForAll)
+          if (widget.item.ai && !m.mine && !m.deletedForAll && m == messages.lastWhere((x) => !x.mine && !x.system, orElse: () => m))
             Positioned(
-              bottom: 6, right: 6,
+              bottom: 0, right: 10,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 _aiAction(Icons.copy_outlined, () { Clipboard.setData(ClipboardData(text: m.text)); toast(context, 'تم النسخ'); }),
-                _aiAction(Icons.ios_share_rounded, () => forwardMessage(m)),
+                _aiAction(Icons.repeat_rounded, () => forwardMessage(m)),
                 if (m.aiFeedback == 0) ...[
                   _aiAction(Icons.thumb_up_alt_outlined, () {
                     setState(() => m.aiFeedback = 1);
@@ -4064,6 +4130,36 @@ class _ChatState extends State<ChatScreen> {
                 ],
               ]),
             ),
+          if (widget.item.type == ChatType.channel && !m.deletedForAll)
+            Positioned(bottom: -4, right: 8,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                GestureDetector(onTap: () => setState(() => m.reposts++),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.repeat_rounded, size: 15, color: context.sub),
+                    const SizedBox(width: 3),
+                    Text('${m.reposts}', style: TextStyle(fontSize: 11, color: context.sub)),
+                  ])),
+                if (widget.item.myRole != 'عضو') ...[
+                  const SizedBox(width: 12),
+                  GestureDetector(onTap: () {
+                    final ctl = TextEditingController(text: m.adminNote ?? '');
+                    showModalBottomSheet(context: context, backgroundColor: context.card, isScrollControlled: true,
+                      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+                      builder: (_) => SafeArea(child: Padding(padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Text('تعليق للمشرفين فقط', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.fg)),
+                          const SizedBox(height: 12),
+                          TextField(controller: ctl, style: TextStyle(color: context.fg), decoration: fieldDec(context, 'اكتب تكملة أو ملحوظة')),
+                          const SizedBox(height: 14),
+                          primaryButton('حفظ التعليق', () { setState(() => m.adminNote = ctl.text.trim().isEmpty ? null : ctl.text.trim()); Navigator.pop(context); }),
+                        ]))));
+                  }, child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.admin_panel_settings_outlined, size: 15, color: primary),
+                    const SizedBox(width: 3),
+                    Text(m.adminNote == null ? 'تعليق المشرفين' : 'تعديل التعليق', style: TextStyle(fontSize: 11, color: primary)),
+                  ])),
+                ],
+              ])),
           if (m.reaction != null)
             Positioned(
               bottom: 2,
@@ -4192,7 +4288,7 @@ class _ChatState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final c = widget.item;
     final pinned = pinnedMessage;
-    final canWrite = c.type != ChatType.channel && c.joined && !c.blocked;
+    final canWrite = c.type != ChatType.channel && c.joined && !c.blocked && !(c.adminsOnly && c.myRole == 'عضو');
     return Scaffold(
       body: Stack(children: [
         Positioned.fill(
@@ -4250,6 +4346,10 @@ class _ChatState extends State<ChatScreen> {
                                   style: TextStyle(
                                       fontSize: 16, fontWeight: FontWeight.bold, color: context.fg)),
                             ),
+                            if (c.verified || c.owner) ...[
+                              const SizedBox(width: 4),
+                              verifiedBadge(owner: c.owner, size: 15),
+                            ],
                           ]),
                           Text(subtitle,
                               style: TextStyle(
@@ -4392,6 +4492,9 @@ class _ChatState extends State<ChatScreen> {
                   },
                 ),
               )
+            else if (c.adminsOnly && c.myRole == 'عضو')
+              Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+                child: Text('المشرفون فقط يستطيعون الكتابة في هذه المجموعة', textAlign: TextAlign.center, style: TextStyle(color: context.sub, fontSize: 13)))
             else if (canWrite) ...[
               if (recording)
                 Padding(
@@ -4483,4 +4586,4 @@ class _ChatState extends State<ChatScreen> {
       ]),
     );
   }
-}                                        
+}                                      
