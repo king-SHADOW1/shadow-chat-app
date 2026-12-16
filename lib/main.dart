@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 void main() => runApp(const ShadowApp());
 
 Color get primary => themeColor;
-const primaryDeep = Color(0xFF4F46E5);
-const accentSoft = Color(0xFF8B5CF6);
+Color get primaryDeep => HSLColor.fromColor(primary).withLightness((HSLColor.fromColor(primary).lightness*0.72).clamp(0.0,1.0)).toColor();
+Color get accentSoft => HSLColor.fromColor(primary).withLightness((HSLColor.fromColor(primary).lightness+0.16).clamp(0.0,1.0)).toColor();
 const green = Color(0xFF34D399);
 
 final themeNotifier = ValueNotifier<ThemeMode>(ThemeMode.system);
@@ -16,6 +16,7 @@ final themeColorNotifier = ValueNotifier<int>(0);
 final appRefresh = ValueNotifier<int>(0);
 String profileName = '';
 String profileUsername = '';
+bool profileHasPhoto = true, profileHasBanner = true;
 int usernameChangesThisMonth = 0;
 int usernameChangeMonth = DateTime.now().month;
 
@@ -89,7 +90,7 @@ class ShadowApp extends StatelessWidget {
         theme: ThemeData(
           brightness: Brightness.light,
           scaffoldBackgroundColor: const Color(0xFFF5F6FA),
-          colorScheme: const ColorScheme.light(primary: primaryDeep, surface: Colors.white),
+          colorScheme: ColorScheme.light(primary: primaryDeep, surface: Colors.white),
         ),
         darkTheme: ThemeData(
           brightness: Brightness.dark,
@@ -306,7 +307,7 @@ class _BadgePainter extends CustomPainter {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color(0xFF050508), Color(0xFF3B0764), Color(0xFF7C3AED),
+                Color(0xFF7C3AED), Color(0xFF2563EB), Color(0xFF38BDF8),
               ],
               stops: [0, 0.55, 1],
             ).createShader(rect)
@@ -314,6 +315,7 @@ class _BadgePainter extends CustomPainter {
               colors: [Color(0xFF38BDF8), Color(0xFF2563EB)],
             ).createShader(rect);
     canvas.drawPath(path, paint);
+    canvas.drawPath(path, Paint()..style=PaintingStyle.stroke..strokeWidth=1.2..color=Colors.white.withValues(alpha:0.9));
   }
   @override
   bool shouldRepaint(_BadgePainter old) =>
@@ -1079,7 +1081,6 @@ class ChatItem {
     return 'https://shadow.chat/u/$inviteCode';
   }
 }
-
 const chatBackgrounds = <(String, List<Color>, IconData)>[
   ('الافتراضية', [Color(0xFF151E33), Color(0xFF0B1220)], Icons.auto_awesome_outlined),
   ('نجوم', [Color(0xFF1B2340), Color(0xFF0D1226)], Icons.star_outline_rounded),
@@ -1618,6 +1619,7 @@ class _HomeState extends State<HomeScreen> {
                     child: icon != null
                         ? Icon(icon, color: primary, size: 22)
                         : Text(initialOf(c.name),
+                         : Text(initialOf(c.name),
                             style: TextStyle(
                                 color: primary, fontSize: 17, fontWeight: FontWeight.bold))),
                 if (c.online)
@@ -1857,7 +1859,11 @@ class _HomeState extends State<HomeScreen> {
   }
 
   void _editProfile() {
+    if (profileName.isEmpty) profileName = widget.myName;
+    if (profileUsername.isEmpty) profileUsername = widget.myUsername;
     final bioController = TextEditingController(text: bio);
+    final nameController = TextEditingController(text: profileName);
+    final userController = TextEditingController(text: profileUsername);
     sheet(StatefulBuilder(
       builder: (context, setLocal) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
@@ -1866,10 +1872,20 @@ class _HomeState extends State<HomeScreen> {
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.fg)),
           const SizedBox(height: 16),
           Row(children: [
-            Expanded(child: ghostButton(context, 'تغيير الصورة', () => toast(context, 'اختر صورة من المعرض'))),
+            Expanded(child: ghostButton(context, 'تغيير الصورة', () { setLocal(() => profileHasPhoto = true); toast(context, 'اختر صورة من المعرض'); })),
             const SizedBox(width: 10),
-            Expanded(child: ghostButton(context, 'تغيير صورة الغلاف', () => toast(context, 'اختر صورة غلاف من المعرض'))),
+            Expanded(child: ghostButton(context, 'حذف الصورة', () => setLocal(() => profileHasPhoto = false))),
           ]),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: ghostButton(context, 'تغيير الغلاف', () { setLocal(() => profileHasBanner = true); toast(context, 'اختر صورة غلاف من المعرض'); })),
+            const SizedBox(width: 10),
+            Expanded(child: ghostButton(context, 'حذف الغلاف', () => setLocal(() => profileHasBanner = false))),
+          ]),
+          const SizedBox(height: 14),
+          TextField(controller: nameController, style: TextStyle(color: context.fg), decoration: fieldDec(context, 'الاسم', icon: Icons.person_outline_rounded)),
+          const SizedBox(height: 10),
+          TextField(controller: userController, enabled: canChangeUsername, style: TextStyle(color: context.fg), decoration: fieldDec(context, 'اسم المستخدم', icon: Icons.alternate_email_rounded)),
           const SizedBox(height: 14),
           TextField(
             controller: bioController, maxLength: 80,
@@ -1900,7 +1916,12 @@ class _HomeState extends State<HomeScreen> {
           ]),
           const SizedBox(height: 18),
           primaryButton('حفظ', () {
-            setState(() => bio = bioController.text.trim());
+            setState(() {
+              bio = bioController.text.trim();
+              profileName = nameController.text.trim();
+              final u = userController.text.trim().replaceAll('@', '');
+              if (u != profileUsername && canChangeUsername) { usernameChangesThisMonth++; profileUsername = u; }
+            });
             Navigator.pop(context);
             toast(context, 'تم حفظ الملف الشخصي');
           }),
@@ -2031,6 +2052,7 @@ class _HomeState extends State<HomeScreen> {
     ));
   }
   Widget _settingsPage() {
+  Widget _settingsPage() {
     final myLink = 'https://shadow.chat/u/$myCode';
     final langName = languages.where((l) => l.$1 == langNotifier.value).map((l) => l.$2).firstOrNull ?? '';
     final themeName = themeNotifier.value == ThemeMode.dark
@@ -2054,15 +2076,15 @@ class _HomeState extends State<HomeScreen> {
               height: 130, width: double.infinity,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                    colors: [Color(0xFF050508), Color(0xFF2A2F6B), primary, accentSoft]),
+                    colors: profileHasBanner ? [Color(0xFF050508), Color(0xFF2A2F6B), primary, accentSoft] : [context.fill, context.fill]),
               ),
             ),
             Positioned(
               bottom: -40,
               child: Stack(clipBehavior: Clip.none, children: [
                 roundAvatar(context, size: 80,
-                    child: Text(initialOf(profileName.isEmpty ? widget.myName : profileName),
-                        style: TextStyle(color: primary, fontSize: 34, fontWeight: FontWeight.bold))),
+                    child: profileHasPhoto ? Text(initialOf(profileName.isEmpty ? widget.myName : profileName),
+                        style: TextStyle(color: primary, fontSize: 34, fontWeight: FontWeight.bold)) : Icon(Icons.person_outline_rounded, color: context.sub, size: 38)),
                 Positioned(bottom: 2, left: 2, child: verifiedBadge(owner: true, size: 20)),
               ]),
             ),
@@ -2098,12 +2120,7 @@ class _HomeState extends State<HomeScreen> {
           Center(child: Text('النبذة: $bioDuration',
               style: TextStyle(color: context.sub, fontSize: 11))),
         ],
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          child: _tile(Icons.palette_outlined, 'ثيمات التطبيق',
-              sub: appThemes[themeColorNotifier.value].$1,
-              onTap: () => showThemePicker(context)),
-        ),
+        const SizedBox(height: 16),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: Column(children: [
@@ -2154,29 +2171,11 @@ class _HomeState extends State<HomeScreen> {
               ),
             ]),
             _group([
+              _tile(Icons.edit_outlined, 'تعديل الملف الشخصي', sub: 'الصورة، الغلاف، الاسم، اسم المستخدم، النبذة', onTap: _editProfile),
               _tile(Icons.contacts_outlined, 'جهات الاتصال',
                   sub: 'جهاتك، إضافة جهة، بحث باسم المستخدم أو الهاتف', onTap: _contactsSheet),
               _tile(Icons.lock_outline_rounded, 'الخصوصية',
                   sub: 'آخر ظهور، الصورة، صورة الغلاف، من يضيفني', onTap: _privacyPage),
-              _tile(Icons.fingerprint_rounded, 'قفل التطبيق',
-                  sub: appLock ? lockType : 'مغلق',
-                  trailing: Switch(
-                    value: appLock, activeThumbColor: primary,
-                    onChanged: (v) {
-                      if (v) {
-                        _pickOption('قفل التطبيق', ['نقش', 'رقم سري', 'بصمة'], lockType, (picked) {
-                          setState(() {
-                            lockType = picked;
-                            appLock = true;
-                          });
-                          Navigator.of(context).push(
-                              MaterialPageRoute(builder: (_) => LockScreen(type: picked)));
-                        });
-                      } else {
-                        setState(() => appLock = false);
-                      }
-                    },
-                  )),
               _tile(Icons.auto_awesome_outlined, 'LUMEN AI',
                   sub: aiEnabled ? 'عند الطلب' : 'معطل تمامًا',
                   trailing: Switch(value: aiEnabled, activeThumbColor: primary,
@@ -2200,6 +2199,25 @@ class _HomeState extends State<HomeScreen> {
                   onTap: () => toast(context, 'لا توجد رسائل محفوظة بعد')),
             ]),
             _group([
+              _tile(Icons.fingerprint_rounded, 'قفل التطبيق',
+                  sub: appLock ? lockType : 'مغلق',
+                  trailing: Switch(
+                    value: appLock, activeThumbColor: primary,
+                    onChanged: (v) {
+                      if (v) {
+                        _pickOption('قفل التطبيق', ['نقش', 'رقم سري', 'بصمة'], lockType, (picked) {
+                          setState(() {
+                            lockType = picked;
+                            appLock = true;
+                          });
+                          Navigator.of(context).push(
+                              MaterialPageRoute(builder: (_) => LockScreen(type: picked)));
+                        });
+                      } else {
+                        setState(() => appLock = false);
+                      }
+                    },
+                  )),
               _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),
               _tile(Icons.palette_outlined, 'الثيمات', sub: themeName,
                   onTap: () => _pickOption('الثيمات', ['ليلي', 'نهاري', 'حسب الهاتف'], themeName, (v) {
@@ -2210,6 +2228,7 @@ class _HomeState extends State<HomeScreen> {
                                 : ThemeMode.system;
                         setState(() {});
                       })),
+              _tile(Icons.palette_outlined, 'ثيمات التطبيق', sub: appThemes[themeColorNotifier.value].$1, onTap: () => showThemePicker(context)),
               _tile(Icons.storage_outlined, 'التخزين والبيانات',
                   onTap: () => toast(context, 'لا توجد بيانات مخزنة بعد')),
               _tile(Icons.help_outline_rounded, 'المساعدة',
@@ -2220,14 +2239,6 @@ class _HomeState extends State<HomeScreen> {
                   color: Colors.redAccent, trailing: const SizedBox.shrink(),
                   onTap: () => Navigator.of(context).pushAndRemoveUntil(
                       MaterialPageRoute(builder: (_) => const AuthScreen()), (_) => false)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-                child: primaryButton('تعديل الملف الشخصي', () {
-                  if (profileName.isEmpty) profileName = widget.myName;
-                  if (profileUsername.isEmpty) profileUsername = widget.myUsername;
-                  showEditNameDialog(context, () => setState(() {}));
-                }),
-              ),
               _tile(Icons.lock_reset_rounded, 'نسيت كلمة السر',
                   sub: 'رمز تأكيد عبر واتساب أو تيليجرام',
                   onTap: () => showForgotPasswordDialog(context)),
@@ -2264,6 +2275,7 @@ void showThemePicker(BuildContext context) {
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 14,
+          childAspectRatio: 0.78,
           children: [
             for (int i = 0; i < appThemes.length; i++)
               GestureDetector(
@@ -2274,7 +2286,7 @@ void showThemePicker(BuildContext context) {
                 },
                 child: Column(children: [
                   CircleAvatar(
-                    radius: 24,
+                    radius: 22,
                     backgroundColor: appThemes[i].$2,
                     child: themeColorNotifier.value == i
                         ? Icon(Icons.check, color: Colors.white)
@@ -2349,7 +2361,8 @@ void showForgotPasswordDialog(BuildContext context) {
   String method = 'واتساب';
   final codeCtrl = TextEditingController();
   final passCtrl = TextEditingController();
-  bool codeSent = false;
+  final confirmCtrl = TextEditingController();
+  int stage = 0;
   showDialog(
     context: context,
     builder: (dialogContext) => StatefulBuilder(
@@ -2358,7 +2371,7 @@ void showForgotPasswordDialog(BuildContext context) {
         title: Text('نسيت كلمة السر',
             style: TextStyle(color: context.fg, fontWeight: FontWeight.w800)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (!codeSent) ...[
+          if (stage == 0) ...[
             Text('إلى أين نرسل رمز التأكيد؟',
                 style: TextStyle(color: context.fg)),
             const SizedBox(height: 12),
@@ -2379,7 +2392,7 @@ void showForgotPasswordDialog(BuildContext context) {
                 ),
               ),
             ]),
-          ] else ...[
+          ] else if (stage == 1) ...[
             Text('أرسلنا الرمز عبر $method، اكتبه هنا',
                 style: TextStyle(color: context.fg)),
             const SizedBox(height: 12),
@@ -2389,13 +2402,12 @@ void showForgotPasswordDialog(BuildContext context) {
               style: TextStyle(color: context.fg),
               decoration: const InputDecoration(labelText: 'رمز التأكيد'),
             ),
+          ] else ...[
+            Text('اكتب كلمة السر الجديدة وأعد كتابتها', style: TextStyle(color: context.fg)),
             const SizedBox(height: 12),
-            TextField(
-              controller: passCtrl,
-              obscureText: true,
-              style: TextStyle(color: context.fg),
-              decoration: const InputDecoration(labelText: 'كلمة السر الجديدة'),
-            ),
+            TextField(controller: passCtrl, obscureText: true, style: TextStyle(color: context.fg), decoration: const InputDecoration(labelText: 'كلمة السر الجديدة')),
+            const SizedBox(height: 12),
+            TextField(controller: confirmCtrl, obscureText: true, style: TextStyle(color: context.fg), decoration: const InputDecoration(labelText: 'إعادة كتابة كلمة السر')),
           ],
         ]),
         actions: [
@@ -2405,14 +2417,19 @@ void showForgotPasswordDialog(BuildContext context) {
           ),
           TextButton(
             onPressed: () {
-              if (!codeSent) {
-                setDialog(() => codeSent = true);
+              if (stage == 0) {
+                setDialog(() => stage = 1);
+              } else if (stage == 1) {
+                if (codeCtrl.text.trim().length < 6) return toast(context, 'الرمز ناقص');
+                setDialog(() => stage = 2);
               } else {
+                if (passCtrl.text.length < 6) return toast(context, 'كلمة السر قصيرة');
+                if (passCtrl.text != confirmCtrl.text) return toast(context, 'كلمتا السر غير متطابقتين');
                 Navigator.pop(dialogContext);
                 toast(context, 'تم تغيير كلمة السر');
               }
             },
-            child: Text(codeSent ? 'حفظ' : 'إرسال الرمز'),
+            child: Text(stage == 0 ? 'إرسال الرمز' : stage == 1 ? 'تأكيد الرمز' : 'حفظ'),
           ),
         ],
       ),
@@ -3098,6 +3115,7 @@ class _MediaEditorState extends State<MediaEditor> {
   bool get isVideo => widget.kind != 'صورة';
 
   @override
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: Stack(children: [
@@ -3257,12 +3275,13 @@ class Msg {
   final IconData? icon;
   final int voiceSeconds;
   final bool stickerWithSound;
-  String? replyTo, reaction;
-  bool deletedForAll, saved, soundOn;
+  String? replyTo, reaction, sender;
+  bool deletedForAll, saved, soundOn, forwarded;
+  int aiFeedback;
   Msg(this.text, this.mine, this.time,
       {this.icon, this.sticker = false, this.system = false, this.voice = false,
       this.voiceSeconds = 0, this.stickerWithSound = false,
-      this.replyTo, this.deletedForAll = false, this.saved = false, this.soundOn = false});
+      this.replyTo, this.sender, this.deletedForAll = false, this.saved = false, this.soundOn = false, this.forwarded = false, this.aiFeedback = 0});
 }
 class ChatScreen extends StatefulWidget {
   final ChatItem item;
@@ -3315,8 +3334,8 @@ class _ChatState extends State<ChatScreen> {
             : widget.item.type == ChatType.group
                 ? [
                     Msg('انضم محمود إلى المجموعة', false, '', system: true),
-                    Msg('محمود: نلتقي غدًا', false, '09:10'),
-                    Msg('سارة: اتفقنا، الساعة الخامسة', false, '09:12'),
+                    Msg('نلتقي غدًا', false, '09:10', sender: 'محمود'),
+                    Msg('اتفقنا، الساعة الخامسة', false, '09:12', sender: 'سارة'),
                     Msg('تمام، سأكون هناك', true, '09:13'),
                     Msg('غادر كريم المجموعة', false, '', system: true),
                     Msg('حذف المشرف رسالة', false, '', system: true),
@@ -3349,7 +3368,7 @@ class _ChatState extends State<ChatScreen> {
       Timer(const Duration(milliseconds: 900), () {
         if (!mounted) return;
         setState(() => messages.add(Msg(
-            'فهمت عليك. هذه نسخة تجريبية مني، وحين نربط النموذج الحقيقي سأرد عليك ردًا كاملًا على: "$text"',
+            'تمام، ده مثال على الكود:\n```dart\nvoid main() {\n  print(\'أهلًا من Shadow Chat\');\n}\n```\nولما نربط النموذج الحقيقي هيرد عليك كده على: "$text"',
             false, 'الآن')));
       });
     }
@@ -3407,6 +3426,41 @@ class _ChatState extends State<ChatScreen> {
     }
   }
 
+  void forwardMessage(Msg m) {
+    showModalBottomSheet(context: context, backgroundColor: context.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (_) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const SizedBox(height: 14),
+        Text('إعادة توجيه إلى', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.fg)),
+        for (final name in ['أحمد', 'سارة', 'محمود', 'أصدقاء الجامعة'])
+          ListTile(leading: modernIcon(Icons.person_outline_rounded, size: 36),
+            title: Text(name, style: TextStyle(color: context.fg)),
+            onTap: () { Navigator.pop(context); toast(context, 'تمت إعادة التوجيه إلى $name'); }),
+        const SizedBox(height: 12),
+      ])));
+  }
+  void senderCard(String name) {
+    showModalBottomSheet(context: context, backgroundColor: context.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+      builder: (_) => SafeArea(child: Padding(padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          roundAvatar(context, size: 72, child: Text(initialOf(name), style: TextStyle(color: primary, fontSize: 30, fontWeight: FontWeight.bold))),
+          const SizedBox(height: 10),
+          Text(name, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.fg)),
+          Text('@${name == 'محمود' ? 'mahmoud' : 'sara'}', style: TextStyle(color: primary, fontSize: 13)),
+          const SizedBox(height: 6),
+          Text('مرحبًا، أنا أستخدم Shadow Chat', style: TextStyle(color: context.sub, fontSize: 13)),
+          const SizedBox(height: 16),
+          primaryButton('مراسلة', () => Navigator.pop(context)),
+        ]))));
+  }
+  Widget _aiAction(IconData icon, VoidCallback onTap, {bool active = false}) => GestureDetector(
+        onTap: onTap,
+        child: Container(width: 32, height: 32, margin: const EdgeInsets.only(left: 6),
+          decoration: BoxDecoration(shape: BoxShape.circle,
+            color: active ? primary.withValues(alpha: 0.22) : context.fill,
+            border: Border.all(color: active ? primary : context.line)),
+          child: Icon(icon, size: 16, color: active ? primary : context.sub)));
   void messageOptions(Msg m) {
     if (m.deletedForAll || m.system) return;
     showModalBottomSheet(
@@ -3461,6 +3515,10 @@ class _ChatState extends State<ChatScreen> {
                 Navigator.pop(context);
                 toast(context, 'تم حفظ الملصق');
               }),
+            _optionTile(Icons.forward_outlined, 'إعادة توجيه', () {
+              Navigator.pop(context);
+              forwardMessage(m);
+            }),
             _optionTile(Icons.copy_outlined, 'نسخ', () {
               Clipboard.setData(ClipboardData(text: m.text));
               Navigator.pop(context);
@@ -3648,6 +3706,88 @@ class _ChatState extends State<ChatScreen> {
     if (c.type != ChatType.direct) return c.members;
     return c.online ? 'متصل الآن' : 'آخر ظهور قريبًا';
   }
+  Widget _codeBlock(String lang, String code) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0D1117),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.05),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+          ),
+          child: Row(children: [
+            Icon(Icons.code_rounded, size: 16, color: Colors.white54),
+            const SizedBox(width: 6),
+            Text(lang.isEmpty ? 'code' : lang,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600)),
+            const Spacer(),
+            GestureDetector(
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: code));
+                toast(context, 'تم نسخ الكود');
+              },
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.copy_outlined, size: 15, color: primary),
+                const SizedBox(width: 4),
+                Text('نسخ', style: TextStyle(color: primary, fontSize: 12)),
+              ]),
+            ),
+          ]),
+        ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.all(12),
+          child: SelectableText(
+            code,
+            textDirection: TextDirection.ltr,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 13,
+              height: 1.45,
+              color: Color(0xFFE6EDF3),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _messageBody(Msg m) {
+    if (m.deletedForAll) {
+      return Text('حُذفت هذه الرسالة',
+          style: TextStyle(fontSize: 15, fontStyle: FontStyle.italic, color: context.sub));
+    }
+    final style = TextStyle(fontSize: 15, color: m.mine ? Colors.white : context.fg);
+    final parts = <Widget>[];
+    final pattern = RegExp(r'```(\w*)\n?([\s\S]*?)```');
+    var last = 0;
+    for (final match in pattern.allMatches(m.text)) {
+      if (match.start > last) {
+        final before = m.text.substring(last, match.start).trim();
+        if (before.isNotEmpty) parts.add(Text(before, style: style));
+      }
+      parts.add(_codeBlock(match.group(1) ?? '', (match.group(2) ?? '').trim()));
+      last = match.end;
+    }
+    if (last < m.text.length) {
+      final rest = m.text.substring(last).trim();
+      if (rest.isNotEmpty) parts.add(Text(rest, style: style));
+    }
+    if (parts.isEmpty) return Text(m.text, style: style);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: parts,
+    );
+  }
   Widget _bubble(Msg m) {
     if (m.system) {
       return Center(
@@ -3720,6 +3860,15 @@ class _ChatState extends State<ChatScreen> {
               crossAxisAlignment: CrossAxisAlignment.end,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (m.sender != null && !m.deletedForAll)
+                  Align(alignment: AlignmentDirectional.centerStart,
+                    child: GestureDetector(onTap: () => senderCard(m.sender!),
+                      child: Padding(padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(m.sender!, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold,
+                          color: m.sender == 'محمود' ? Color(0xFF34D399) : Color(0xFFEC407A)))))),
+                if (m.forwarded && !m.deletedForAll)
+                  Align(alignment: AlignmentDirectional.centerStart,
+                    child: Text('مُعاد توجيهها', style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: m.mine ? Colors.white70 : context.sub))),
                 if (m.replyTo != null && !m.deletedForAll)
                   Container(
                     margin: const EdgeInsets.only(bottom: 7),
@@ -3761,17 +3910,16 @@ class _ChatState extends State<ChatScreen> {
                         style: TextStyle(fontSize: 12, color: m.mine ? Colors.white70 : context.sub)),
                   ])
                 else
-                  Text(
-                    m.deletedForAll ? 'حُذفت هذه الرسالة' : m.text,
-                    style: TextStyle(
-                        fontSize: 15,
-                        fontStyle: m.deletedForAll ? FontStyle.italic : FontStyle.normal,
-                        color: m.deletedForAll
-                            ? context.sub
-                            : m.mine
-                                ? Colors.white
-                                : context.fg),
-                  ),
+                  _messageBody(m),
+                if (widget.item.ai && !m.mine && !m.deletedForAll) ...[
+                  const SizedBox(height: 8),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    _aiAction(Icons.copy_outlined, () { Clipboard.setData(ClipboardData(text: m.text)); toast(context, 'تم النسخ'); }),
+                    _aiAction(Icons.forward_outlined, () => forwardMessage(m)),
+                    _aiAction(Icons.thumb_up_outlined, () => setState(() => m.aiFeedback = m.aiFeedback == 1 ? 0 : 1), active: m.aiFeedback == 1),
+                    _aiAction(Icons.thumb_down_outlined, () => setState(() => m.aiFeedback = m.aiFeedback == -1 ? 0 : -1), active: m.aiFeedback == -1),
+                  ]),
+                ],
                 const SizedBox(height: 3),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   if (m.saved) ...[
@@ -3801,7 +3949,7 @@ class _ChatState extends State<ChatScreen> {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: context.line),
                 ),
-                child: Text(m.reaction ?? '', style: TextStyle(fontSize: 13)),
+                child: GestureDetector(onTap: () => messageOptions(m), child: Text(m.reaction ?? '', style: TextStyle(fontSize: 13))),
               ),
             ),
         ],
@@ -3921,13 +4069,12 @@ class _ChatState extends State<ChatScreen> {
     return Scaffold(
       body: Stack(children: [
         Positioned.fill(
-          child: context.isDark
-              ? Stack(children: [
+          child: Stack(children: [
                   DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                        colors: chatBackgrounds[c.bgIndex].$2,
+                        colors: context.isDark ? chatBackgrounds[c.bgIndex].$2 : chatBackgrounds[c.bgIndex].$2.map((col) => Color.lerp(col, Colors.white, 0.86)!).toList(),
                       ),
                     ),
                     child: const SizedBox.expand(),
@@ -3937,10 +4084,9 @@ class _ChatState extends State<ChatScreen> {
                       top: 70.0 + i * 64,
                       left: (i % 3) * 130.0 + 24,
                       child: Icon(chatBackgrounds[c.bgIndex].$3,
-                          size: 26, color: Colors.white.withValues(alpha: 0.05)),
+                          size: 26, color: context.isDark ? Colors.white.withValues(alpha: 0.05) : primary.withValues(alpha: 0.08)),
                     ),
-                ])
-              : const Bg(),
+                ]),
         ),
         SafeArea(
           child: Column(children: [
@@ -4214,4 +4360,4 @@ class _ChatState extends State<ChatScreen> {
       ]),
     );
   }
-}
+}                                      
