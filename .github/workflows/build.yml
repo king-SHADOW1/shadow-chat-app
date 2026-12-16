@@ -35,23 +35,25 @@ jobs:
                   print('NOT FOUND:', old[:60])
               s = s.replace(old, new, 1)
 
+          rep("import 'dart:async';",
+              "import 'dart:async';\nimport 'dart:convert';\nimport 'dart:io';")
+
           rep("final appRefresh = ValueNotifier<int>(0);",
               "final appRefresh = ValueNotifier<int>(0);\n"
-              "String appPin = '';\nString hiddenCode = '1234';\nString hiddenPin = '';\n"
-              "bool hiddenUnlocked = false;\nbool showArchived = false;\n"
+              "String chatPin = '';\n"
               "const telegramBot = 'ShadowChatLoginBot';\n"
-              "void buzz([bool strong = false]) { if (strong) { HapticFeedback.mediumImpact(); } else { HapticFeedback.selectionClick(); } }")
+              "void buzz([bool strong = false]) { if (strong) { HapticFeedback.heavyImpact(); } else { HapticFeedback.mediumImpact(); } }")
 
           rep("bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;",
               "bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;\n"
-              "  bool archived = false, locked = false, hidden = false;")
+              "  bool archived = false, locked = false;")
 
           s = re.sub(r"                if \(widget\.item\.myRole != 'عضو'\) \.\.\.\[.*?                \],\n",
                      "", s, count=1, flags=re.S)
 
-          rep("Positioned(bottom: -4, right: 8,", "Positioned(bottom: -18, right: 8,")
+          rep("Positioned(bottom: -4, right: 8,", "Positioned(bottom: 4, right: 14,")
           rep("GestureDetector(onTap: () => setState(() => m.reposts++),",
-              "GestureDetector(onTap: () { buzz(); setState(() => m.reposts++); forwardMessage(m); },")
+              "GestureDetector(behavior: HitTestBehavior.opaque, onTap: () { buzz(true); setState(() => m.reposts++); forwardMessage(m); },")
 
           rep("_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),",
               "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),\n"
@@ -66,25 +68,142 @@ jobs:
               "                        const SizedBox(height: 10),\n"
               "                        Text('بالضغط على إرسال الرمز فأنت توافق على شروط الاستخدام وسياسة الخصوصية', textAlign: TextAlign.center, style: TextStyle(color: context.sub, fontSize: 12)),")
 
-          rep("var list = chats.where((c) => c.type != ChatType.channel && c.name.contains(query)).toList();",
-              "if (query == hiddenCode) hiddenUnlocked = true;\n"
-              "    var list = chats.where((c) => c.type != ChatType.channel && (hiddenUnlocked && query == hiddenCode ? c.hidden : !c.hidden && c.name.contains(query)) && (showArchived ? c.archived : !c.archived)).toList();")
+          rep("final filters = ['الكل', 'محادثات', 'مجموعات'];",
+              "final filters = ['الكل', 'محادثات', 'مجموعات', 'المؤرشفة'];")
 
-          rep("      ListTile(\n        leading: modernIcon(Icons.delete_outline_rounded, size: 36, color: Colors.redAccent),",
-              "      ListTile(leading: modernIcon(Icons.archive_outlined, size: 36), title: Text(c.archived ? 'إلغاء الأرشفة' : 'أرشفة', style: TextStyle(color: context.fg)), onTap: () { buzz(); setState(() => c.archived = !c.archived); Navigator.pop(context); toast(context, c.archived ? 'تمت الأرشفة' : 'رجعت من الأرشفة'); }),\n"
-              "      ListTile(leading: modernIcon(Icons.lock_outline_rounded, size: 36), title: Text(c.locked ? 'إلغاء قفل المحادثة' : 'قفل المحادثة', style: TextStyle(color: context.fg)), onTap: () { buzz(); setState(() => c.locked = !c.locked); Navigator.pop(context); toast(context, c.locked ? 'اتقفلت المحادثة' : 'اتفتح قفل المحادثة'); }),\n"
-              "      ListTile(leading: modernIcon(Icons.visibility_off_outlined, size: 36), title: Text(c.hidden ? 'إظهار المحادثة' : 'إخفاء المحادثة', style: TextStyle(color: context.fg)), onTap: () { buzz(true); setState(() => c.hidden = !c.hidden); Navigator.pop(context); toast(context, c.hidden ? 'اختفت، اكتب الكود السري في البحث عشان تشوفها' : 'ظهرت تاني'); }),\n"
-              "      ListTile(\n        leading: modernIcon(Icons.delete_outline_rounded, size: 36, color: Colors.redAccent),")
+          rep("var list = chats.where((c) => c.type != ChatType.channel && c.name.contains(query)).toList();",
+              "final showLocked = chatPin.isNotEmpty && query == chatPin;\n"
+              "    var list = chats.where((c) => c.type != ChatType.channel && (showLocked ? c.locked : !c.locked && c.name.contains(query)) && (filter == 3 ? c.archived : !c.archived)).toList();")
+
+          new_options = '''  void chatOptions(ChatItem c) {
+              buzz();
+              final direct = c.type == ChatType.direct;
+              sheet(Column(mainAxisSize: MainAxisSize.min, children: [
+                const SizedBox(height: 12),
+                Text(c.name, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.fg)),
+                const SizedBox(height: 8),
+                ListTile(
+                  leading: modernIcon(c.muted ? Icons.notifications_none_rounded : Icons.notifications_off_outlined, size: 36),
+                  title: Text(c.muted ? 'إلغاء الكتم' : 'كتم الإشعارات', style: TextStyle(color: context.fg)),
+                  onTap: () { buzz(); setState(() => c.muted = !c.muted); Navigator.pop(context); toast(context, c.muted ? 'تم الكتم' : 'تم إلغاء الكتم'); },
+                ),
+                ListTile(
+                  leading: modernIcon(c.pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined, size: 36),
+                  title: Text(c.pinned ? 'إلغاء التثبيت' : 'تثبيت في الأعلى', style: TextStyle(color: context.fg)),
+                  onTap: () { buzz(); setState(() => c.pinned = !c.pinned); Navigator.pop(context); },
+                ),
+                if (direct) ...[
+                  ListTile(
+                    leading: modernIcon(Icons.archive_outlined, size: 36),
+                    title: Text(c.archived ? 'إلغاء الأرشفة' : 'أرشفة', style: TextStyle(color: context.fg)),
+                    onTap: () { buzz(); setState(() => c.archived = !c.archived); Navigator.pop(context); toast(context, c.archived ? 'تمت الأرشفة، هتلاقيها في تبويب المؤرشفة' : 'رجعت من الأرشفة'); },
+                  ),
+                  ListTile(
+                    leading: modernIcon(Icons.lock_outline_rounded, size: 36),
+                    title: Text(c.locked ? 'إلغاء قفل المحادثة' : 'قفل المحادثة', style: TextStyle(color: context.fg)),
+                    onTap: () {
+                      buzz(true);
+                      Navigator.pop(context);
+                      if (!c.locked && chatPin.isEmpty) { toast(context, 'عيّن رقم قفل المحادثات من الإعدادات الأول'); return; }
+                      setState(() => c.locked = !c.locked);
+                      toast(context, c.locked ? 'اتقفلت واختفت، اكتب رقمك السري في البحث عشان تطلع' : 'اتفتح قفل المحادثة');
+                    },
+                  ),
+                ],
+                Divider(color: context.line, height: 24),
+                if (direct)
+                  ListTile(
+                    leading: modernIcon(Icons.block_outlined, size: 36, color: c.blocked ? primary : Colors.redAccent),
+                    title: Text(c.blocked ? 'إلغاء الحظر' : 'حظر', style: TextStyle(color: c.blocked ? context.fg : Colors.redAccent)),
+                    onTap: () { buzz(); setState(() => c.blocked = !c.blocked); Navigator.pop(context); toast(context, c.blocked ? 'تم الحظر' : 'تم إلغاء الحظر'); },
+                  ),
+                ListTile(
+                  leading: modernIcon(Icons.flag_outlined, size: 36, color: Colors.redAccent),
+                  title: Text('إبلاغ', style: const TextStyle(color: Colors.redAccent)),
+                  onTap: () { buzz(); Navigator.pop(context); reportSheet(context, c.name); },
+                ),
+                if (!direct)
+                  ListTile(
+                    leading: modernIcon(c.joined ? Icons.exit_to_app_rounded : Icons.group_add_outlined, size: 36, color: c.joined ? Colors.redAccent : primary),
+                    title: Text(c.type == ChatType.channel ? (c.joined ? 'إلغاء الاشتراك' : 'اشتراك') : (c.joined ? 'مغادرة المجموعة' : 'انضمام إلى المجموعة'), style: TextStyle(color: c.joined ? Colors.redAccent : context.fg)),
+                    onTap: () { buzz(); setState(() { c.joined = !c.joined; if (c.type == ChatType.group) c.leftGroup = !c.joined; }); Navigator.pop(context); toast(context, c.joined ? 'تم الانضمام' : 'خرجت، المحادثة موجودة والرسايل الجديدة مش هتوصلك'); },
+                  ),
+                ListTile(
+                  leading: modernIcon(Icons.delete_outline_rounded, size: 36, color: Colors.redAccent),
+                  title: Text(c.type == ChatType.channel ? 'حذف القناة من عندي' : 'حذف الدردشة', style: const TextStyle(color: Colors.redAccent)),
+                  onTap: () { buzz(true); setState(() => chats.remove(c)); Navigator.pop(context); toast(context, 'تم حذف الدردشة'); },
+                ),
+                const SizedBox(height: 12),
+              ]));
+            }
+          '''
+          s2 = re.sub(r"  void chatOptions\(ChatItem c\) \{.*?\n  \}\n\n  @override",
+                      new_options + "\n  @override", s, count=1, flags=re.S)
+          print('chatOptions replaced:', s2 != s)
+          s = s2
 
           rep("void openChat(ChatItem c) => Navigator.of(context)\n"
               "      .push(MaterialPageRoute(builder: (_) => ChatScreen(item: c)))\n"
               "      .then((_) => setState(() {}));",
-              "void openChat(ChatItem c) async { buzz(); if (c.locked) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted) return; } Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(item: c))).then((_) => setState(() {})); }")
+              "void openChat(ChatItem c) async { buzz(); if (c.locked) { final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted || ok != true) return; } Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(item: c))).then((_) => setState(() {})); }")
 
           rep("setState(() => appLock = false);",
               "Navigator.of(context).push(MaterialPageRoute(builder: (_) => LockScreen(type: lockType))).then((_) => setState(() => appLock = false));")
 
+          rep("              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),",
+              "              _tile(Icons.lock_outline_rounded, 'رقم قفل المحادثات', sub: chatPin.isEmpty ? 'مش متعيّن، دوس عشان تعيّنه' : 'متعيّن، اكتبه في البحث يطلع لك المقفولة', onTap: () { buzz(); final ctrl = TextEditingController(); showDialog(context: context, builder: (_) => AlertDialog(title: const Text('رقم قفل المحادثات'), content: TextField(controller: ctrl, keyboardType: TextInputType.number, maxLength: 4, obscureText: true, decoration: const InputDecoration(hintText: '4 أرقام')), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')), TextButton(onPressed: () { if (ctrl.text.length == 4) { setState(() => chatPin = ctrl.text); buzz(true); toast(context, 'اتعيّن الرقم، اكتبه في البحث عشان تشوف المقفولة'); } Navigator.pop(context); }, child: const Text('حفظ'))])); }),\n"
+              "              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),")
+
+          rep("  void press(String d) {\n"
+              "    setState(() => pin += d);\n"
+              "    if (pin.length >= 4) {\n"
+              "      toast(context, 'تم فتح القفل');\n"
+              "      Navigator.pop(context);\n"
+              "    }\n"
+              "  }",
+              "  void press(String d) {\n"
+              "    buzz();\n"
+              "    setState(() => pin += d);\n"
+              "    if (pin.length >= 4) {\n"
+              "      if (chatPin.isEmpty || pin == chatPin) { buzz(true); toast(context, 'تم فتح القفل'); Navigator.pop(context, true); }\n"
+              "      else { buzz(true); toast(context, 'الرقم غلط'); setState(() => pin = ''); }\n"
+              "    }\n"
+              "  }")
+
+          rep("            child: Column(children: [\n"
+              "              const SizedBox(height: 50),",
+              "            child: Column(children: [\n"
+              "              Align(alignment: AlignmentDirectional.centerStart, child: IconButton(icon: Icon(Icons.arrow_back_rounded, color: context.fg), onPressed: () { buzz(); Navigator.pop(context, false); })),\n"
+              "              const SizedBox(height: 20),")
+
           rep("onTap: send,", "onTap: () { buzz(true); send(); },")
+
+          rep("  void verify() {\n"
+              "    if (boxes.map((b) => b.text).join().length < 6) return toast(context, 'الرمز ناقص');",
+              "  bool checking = false;\n"
+              "  Future<void> verify() async {\n"
+              "    final code = boxes.map((b) => b.text).join();\n"
+              "    if (code.length < 6) return toast(context, 'الرمز ناقص');\n"
+              "    if (checking) return;\n"
+              "    setState(() => checking = true);\n"
+              "    try {\n"
+              "      final client = HttpClient();\n"
+              "      final req = await client.postUrl(Uri.parse('https://gjxdqljudgptkxxqjzes.supabase.co/functions/v1/telegram-login'));\n"
+              "      req.headers.contentType = ContentType.json;\n"
+              "      req.headers.set('apikey', 'sb_publishable_yL9gisXTgC7i7Zxv_lrt-Q_WX2DvKMi');\n"
+              "      req.write(jsonEncode({'action': 'verify', 'phone': widget.fullNumber, 'code': code, 'name': widget.myName, 'username': widget.myUsername.isEmpty ? null : widget.myUsername}));\n"
+              "      final res = await req.close();\n"
+              "      final body = jsonDecode(await res.transform(utf8.decoder).join());\n"
+              "      client.close();\n"
+              "      if (!mounted) return;\n"
+              "      setState(() => checking = false);\n"
+              "      if (body['ok'] != true) return toast(context, body['error'] ?? 'الرمز غلط');\n"
+              "      buzz(true);\n"
+              "    } catch (e) {\n"
+              "      if (!mounted) return;\n"
+              "      setState(() => checking = false);\n"
+              "      return toast(context, 'مفيش اتصال بالسيرفر، اتأكد من النت');\n"
+              "    }")
 
           open(p, 'w', encoding='utf-8').write(s)
           print('edits applied, admin comment left:', 'تعليق المشرفين' in s)
