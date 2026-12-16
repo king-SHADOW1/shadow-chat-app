@@ -35,7 +35,6 @@ jobs:
                   print('NOT FOUND:', old[:60])
               s = s.replace(old, new, 1)
 
-          # الأساس: الباسورد والمخفية والاهتزاز
           rep("final appRefresh = ValueNotifier<int>(0);",
               "final appRefresh = ValueNotifier<int>(0);\n"
               "String appPin = '';\nString hiddenCode = '1234';\nString hiddenPin = '';\n"
@@ -47,16 +46,13 @@ jobs:
               "bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;\n"
               "  bool archived = false, locked = false, hidden = false;")
 
-          # إلغاء تعليق المشرفين من القناة
           s = re.sub(r"                if \(widget\.item\.myRole != 'عضو'\) \.\.\.\[.*?                \],\n",
                      "", s, count=1, flags=re.S)
 
-          # زر الريبوست يبقى مشاركة، وتحت الفقاعة بمسافة
           rep("Positioned(bottom: -4, right: 8,", "Positioned(bottom: -18, right: 8,")
           rep("GestureDetector(onTap: () => setState(() => m.reposts++),",
               "GestureDetector(onTap: () { buzz(); setState(() => m.reposts++); forwardMessage(m); },")
 
-          # زر الزائد: استطلاع واختبار وسؤال، للمشرفين بس في الجروبات
           rep("_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),",
               "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),\n"
               "                if (widget.item.type != ChatType.group || widget.item.myRole != 'عضو') ...[\n"
@@ -65,33 +61,29 @@ jobs:
               "                  _attachOption(Icons.help_outline_rounded, 'سؤال', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء سؤال'); }),\n"
               "                ],")
 
-          # سطر الموافقة تحت زر تيليجرام
           rep("ghostButton(context, 'التأكيد عبر تيليجرام', () => register('تيليجرام')),",
               "ghostButton(context, 'التأكيد عبر تيليجرام', () => register('تيليجرام')),\n"
               "                        const SizedBox(height: 10),\n"
               "                        Text('بالضغط على إرسال الرمز فأنت توافق على شروط الاستخدام وسياسة الخصوصية', textAlign: TextAlign.center, style: TextStyle(color: context.sub, fontSize: 12)),")
 
-          # المخفية من البحث والأرشفة
           rep("var list = chats.where((c) => c.type != ChatType.channel && c.name.contains(query)).toList();",
               "if (query == hiddenCode) hiddenUnlocked = true;\n"
               "    var list = chats.where((c) => c.type != ChatType.channel && (hiddenUnlocked && query == hiddenCode ? c.hidden : !c.hidden && c.name.contains(query)) && (showArchived ? c.archived : !c.archived)).toList();")
 
-          # أرشفة وقفل وإخفاء من الضغط المطول
           rep("      ListTile(\n        leading: modernIcon(Icons.delete_outline_rounded, size: 36, color: Colors.redAccent),",
               "      ListTile(leading: modernIcon(Icons.archive_outlined, size: 36), title: Text(c.archived ? 'إلغاء الأرشفة' : 'أرشفة', style: TextStyle(color: context.fg)), onTap: () { buzz(); setState(() => c.archived = !c.archived); Navigator.pop(context); toast(context, c.archived ? 'تمت الأرشفة' : 'رجعت من الأرشفة'); }),\n"
               "      ListTile(leading: modernIcon(Icons.lock_outline_rounded, size: 36), title: Text(c.locked ? 'إلغاء قفل المحادثة' : 'قفل المحادثة', style: TextStyle(color: context.fg)), onTap: () { buzz(); setState(() => c.locked = !c.locked); Navigator.pop(context); toast(context, c.locked ? 'اتقفلت المحادثة' : 'اتفتح قفل المحادثة'); }),\n"
               "      ListTile(leading: modernIcon(Icons.visibility_off_outlined, size: 36), title: Text(c.hidden ? 'إظهار المحادثة' : 'إخفاء المحادثة', style: TextStyle(color: context.fg)), onTap: () { buzz(true); setState(() => c.hidden = !c.hidden); Navigator.pop(context); toast(context, c.hidden ? 'اختفت، اكتب الكود السري في البحث عشان تشوفها' : 'ظهرت تاني'); }),\n"
               "      ListTile(\n        leading: modernIcon(Icons.delete_outline_rounded, size: 36, color: Colors.redAccent),")
 
-          # المحادثة المقفولة تطلب الرمز قبل ما تفتح
-          rep("void openChat(ChatItem c) => Navigator.of(context)",
-              "void openChat(ChatItem c) async { buzz(); if (c.locked) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted) return; } Navigator.of(context)")
+          rep("void openChat(ChatItem c) => Navigator.of(context)\n"
+              "      .push(MaterialPageRoute(builder: (_) => ChatScreen(item: c)))\n"
+              "      .then((_) => setState(() {}));",
+              "void openChat(ChatItem c) async { buzz(); if (c.locked) { await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted) return; } Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(item: c))).then((_) => setState(() {})); }")
 
-          # إلغاء قفل التطبيق لازم بالرمز
           rep("setState(() => appLock = false);",
               "Navigator.of(context).push(MaterialPageRoute(builder: (_) => LockScreen(type: lockType))).then((_) => setState(() => appLock = false));")
 
-          # اهتزاز مع الإرسال
           rep("onTap: send,", "onTap: () { buzz(true); send(); },")
 
           open(p, 'w', encoding='utf-8').write(s)
