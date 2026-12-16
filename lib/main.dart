@@ -85,7 +85,7 @@ class ShadowApp extends StatelessWidget {
       animation: Listenable.merge([themeNotifier, langNotifier, themeColorNotifier, appRefresh]),
       builder: (context, _) => MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: 'SHADOW CHAT',
+        title: 'Shadow Chat',
         themeMode: themeNotifier.value,
         theme: ThemeData(
           brightness: Brightness.light,
@@ -435,7 +435,7 @@ class _SplashState extends State<SplashScreen> with SingleTickerProviderStateMix
                 animation: c,
                 builder: (_, child) =>
                     Opacity(opacity: ((c.value - 0.4) / 0.6).clamp(0.0, 1.0), child: child),
-                child: Text('SHADOW CHAT',
+                child: Text('Shadow Chat',
                     style: TextStyle(
                         fontSize: 19, letterSpacing: 4,
                         fontWeight: FontWeight.w300, color: context.fg)),
@@ -444,7 +444,7 @@ class _SplashState extends State<SplashScreen> with SingleTickerProviderStateMix
           ),
           Positioned(
             left: 0, right: 0, bottom: 46,
-            child: Text('𝑏𝑦 𝑑𝑒𝑣 𝗞𝗜𝗥𝗔®',
+            child: Text('®𝑏𝑦 𝑑𝑒𝑣 𝗞𝗜𝗥𝗔',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.sub, letterSpacing: 3, fontSize: 12)),
           ),
@@ -744,7 +744,7 @@ class _AuthState extends State<AuthScreen> {
                 child: const PlaneLogo(size: 124),
               ),
               const SizedBox(height: 10),
-              Text('SHADOW CHAT',
+              Text('Shadow Chat',
                   style: TextStyle(fontSize: 16, letterSpacing: 3.5,
                       fontWeight: FontWeight.w300, color: context.fg)),
               const SizedBox(height: 24),
@@ -817,7 +817,7 @@ class _AuthState extends State<AuthScreen> {
         if (kb == 0)
           Positioned(
             left: 0, right: 0, bottom: 46,
-            child: Text('𝑏𝑦 𝑑𝑒𝑣 𝗞𝗜𝗥𝗔®',
+            child: Text('®𝑏𝑦 𝑑𝑒𝑣 𝗞𝗜𝗥𝗔',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: context.sub, letterSpacing: 3, fontSize: 12)),
           ),
@@ -1498,7 +1498,7 @@ class _HomeState extends State<HomeScreen> {
   Widget _chatsPage() {
     final filters = ['الكل', 'محادثات', 'مجموعات'];
     return Column(children: [
-      _header('SHADOW CHAT'),
+      _header('Shadow Chat'),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: SizedBox(
@@ -2052,7 +2052,6 @@ class _HomeState extends State<HomeScreen> {
     ));
   }
   Widget _settingsPage() {
-  Widget _settingsPage() {
     final myLink = 'https://shadow.chat/u/$myCode';
     final langName = languages.where((l) => l.$1 == langNotifier.value).map((l) => l.$2).firstOrNull ?? '';
     final themeName = themeNotifier.value == ThemeMode.dark
@@ -2251,7 +2250,7 @@ class _HomeState extends State<HomeScreen> {
         ),
         const SizedBox(height: 6),
         Center(
-            child: Text('𝑏𝑦 𝑑𝑒𝑣 𝗞𝗜𝗥𝗔®',
+            child: Text('®𝑏𝑦 𝑑𝑒𝑣 𝗞𝗜𝗥𝗔',
                 style: TextStyle(color: context.sub, letterSpacing: 3, fontSize: 11))),
       ],
     );
@@ -3114,7 +3113,6 @@ class _MediaEditorState extends State<MediaEditor> {
   ];
   bool get isVideo => widget.kind != 'صورة';
 
-  @override
   @override
   Widget build(BuildContext context) {
     return Scaffold(
