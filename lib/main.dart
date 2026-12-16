@@ -1618,7 +1618,6 @@ class _HomeState extends State<HomeScreen> {
                 roundAvatar(context, size: 46,
                     child: icon != null
                         ? Icon(icon, color: primary, size: 22)
-                        : Text(initialOf(c.name),
                          : Text(initialOf(c.name),
                             style: TextStyle(
                                 color: primary, fontSize: 17, fontWeight: FontWeight.bold))),
