@@ -22,6 +22,10 @@ jobs:
       - name: Copy app code
         run: cp -r lib/. scaffold/lib/
 
+      - name: Add url_launcher
+        working-directory: scaffold
+        run: flutter pub add url_launcher
+
       - name: Apply Shadow Chat edits
         run: |
           python3 - <<'PY'
@@ -36,12 +40,13 @@ jobs:
               s = s.replace(old, new, 1)
 
           rep("import 'dart:async';",
-              "import 'dart:async';\nimport 'dart:convert';\nimport 'dart:io';")
+              "import 'dart:async';\nimport 'dart:convert';\nimport 'dart:io';\nimport 'package:url_launcher/url_launcher.dart';")
 
           rep("final appRefresh = ValueNotifier<int>(0);",
               "final appRefresh = ValueNotifier<int>(0);\n"
               "String chatPin = '';\n"
               "const telegramBot = 'ShadowChatLoginBot';\n"
+              "Future<void> openTelegramBot() async { final url = Uri.parse('https://t.me/$telegramBot?start=login'); await launchUrl(url, mode: LaunchMode.externalApplication); }\n"
               "void buzz([bool strong = false]) { if (strong) { HapticFeedback.heavyImpact(); } else { HapticFeedback.mediumImpact(); } }")
 
           rep("bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;",
@@ -64,7 +69,7 @@ jobs:
               "                ],")
 
           rep("ghostButton(context, 'التأكيد عبر تيليجرام', () => register('تيليجرام')),",
-              "ghostButton(context, 'التأكيد عبر تيليجرام', () => register('تيليجرام')),\n"
+              "ghostButton(context, 'التأكيد عبر تيليجرام', () { openTelegramBot(); register('تيليجرام'); }),\n"
               "                        const SizedBox(height: 10),\n"
               "                        Text('بالضغط على إرسال الرمز فأنت توافق على شروط الاستخدام وسياسة الخصوصية', textAlign: TextAlign.center, style: TextStyle(color: context.sub, fontSize: 12)),")
 
@@ -96,7 +101,7 @@ jobs:
                   ListTile(
                     leading: modernIcon(Icons.archive_outlined, size: 36),
                     title: Text(c.archived ? 'إلغاء الأرشفة' : 'أرشفة', style: TextStyle(color: context.fg)),
-                    onTap: () { buzz(); setState(() => c.archived = !c.archived); Navigator.pop(context); toast(context, c.archived ? 'تمت الأرشفة، هتلاقيها في تبويب المؤرشفة' : 'رجعت من الأرشفة'); },
+                    onTap: () { buzz(); setState(() => c.archived = !c.archived); Navigator.pop(context); toast(context, c.archived ? 'تمت الأرشفة، ستجدها في تبويب المؤرشفة' : 'عادت من الأرشفة'); },
                   ),
                   ListTile(
                     leading: modernIcon(Icons.lock_outline_rounded, size: 36),
@@ -104,9 +109,9 @@ jobs:
                     onTap: () {
                       buzz(true);
                       Navigator.pop(context);
-                      if (!c.locked && chatPin.isEmpty) { toast(context, 'عيّن رقم قفل المحادثات من الإعدادات الأول'); return; }
+                      if (!c.locked && chatPin.isEmpty) { toast(context, 'عيّن رقم قفل المحادثات من الإعدادات أولًا'); return; }
                       setState(() => c.locked = !c.locked);
-                      toast(context, c.locked ? 'اتقفلت واختفت، اكتب رقمك السري في البحث عشان تطلع' : 'اتفتح قفل المحادثة');
+                      toast(context, c.locked ? 'أُقفلت واختفت، اكتب رقمك السري في البحث لتظهر' : 'فُتح قفل المحادثة');
                     },
                   ),
                 ],
@@ -126,12 +131,12 @@ jobs:
                   ListTile(
                     leading: modernIcon(c.joined ? Icons.exit_to_app_rounded : Icons.group_add_outlined, size: 36, color: c.joined ? Colors.redAccent : primary),
                     title: Text(c.type == ChatType.channel ? (c.joined ? 'إلغاء الاشتراك' : 'اشتراك') : (c.joined ? 'مغادرة المجموعة' : 'انضمام إلى المجموعة'), style: TextStyle(color: c.joined ? Colors.redAccent : context.fg)),
-                    onTap: () { buzz(); setState(() { c.joined = !c.joined; if (c.type == ChatType.group) c.leftGroup = !c.joined; }); Navigator.pop(context); toast(context, c.joined ? 'تم الانضمام' : 'خرجت، المحادثة موجودة والرسايل الجديدة مش هتوصلك'); },
+                    onTap: () { buzz(); setState(() { c.joined = !c.joined; if (c.type == ChatType.group) c.leftGroup = !c.joined; }); Navigator.pop(context); toast(context, c.joined ? 'تم الانضمام' : 'غادرت، المحادثة موجودة والرسائل الجديدة لن تصلك'); },
                   ),
                 ListTile(
                   leading: modernIcon(Icons.delete_outline_rounded, size: 36, color: Colors.redAccent),
-                  title: Text(c.type == ChatType.channel ? 'حذف القناة من عندي' : 'حذف الدردشة', style: const TextStyle(color: Colors.redAccent)),
-                  onTap: () { buzz(true); setState(() => chats.remove(c)); Navigator.pop(context); toast(context, 'تم حذف الدردشة'); },
+                  title: Text(c.type == ChatType.channel ? 'حذف القناة من عندي' : 'حذف المحادثة', style: const TextStyle(color: Colors.redAccent)),
+                  onTap: () { buzz(true); setState(() => chats.remove(c)); Navigator.pop(context); toast(context, 'تم حذف المحادثة'); },
                 ),
                 const SizedBox(height: 12),
               ]));
@@ -151,7 +156,7 @@ jobs:
               "Navigator.of(context).push(MaterialPageRoute(builder: (_) => LockScreen(type: lockType))).then((_) => setState(() => appLock = false));")
 
           rep("              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),",
-              "              _tile(Icons.lock_outline_rounded, 'رقم قفل المحادثات', sub: chatPin.isEmpty ? 'مش متعيّن، دوس عشان تعيّنه' : 'متعيّن، اكتبه في البحث يطلع لك المقفولة', onTap: () { buzz(); final ctrl = TextEditingController(); showDialog(context: context, builder: (_) => AlertDialog(title: const Text('رقم قفل المحادثات'), content: TextField(controller: ctrl, keyboardType: TextInputType.number, maxLength: 4, obscureText: true, decoration: const InputDecoration(hintText: '4 أرقام')), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')), TextButton(onPressed: () { if (ctrl.text.length == 4) { setState(() => chatPin = ctrl.text); buzz(true); toast(context, 'اتعيّن الرقم، اكتبه في البحث عشان تشوف المقفولة'); } Navigator.pop(context); }, child: const Text('حفظ'))])); }),\n"
+              "              _tile(Icons.lock_outline_rounded, 'رقم قفل المحادثات', sub: chatPin.isEmpty ? 'غير معيّن، اضغط لتعيينه' : 'معيّن، اكتبه في البحث لتظهر المحادثات المقفلة', onTap: () { buzz(); final ctrl = TextEditingController(); showDialog(context: context, builder: (_) => AlertDialog(title: const Text('رقم قفل المحادثات'), content: TextField(controller: ctrl, keyboardType: TextInputType.number, maxLength: 4, obscureText: true, decoration: const InputDecoration(hintText: '4 أرقام')), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')), TextButton(onPressed: () { if (ctrl.text.length == 4) { setState(() => chatPin = ctrl.text); buzz(true); toast(context, 'تم تعيين الرقم، اكتبه في البحث لرؤية المحادثات المقفلة'); } Navigator.pop(context); }, child: const Text('حفظ'))])); }),\n"
               "              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),")
 
           rep("  void press(String d) {\n"
@@ -166,7 +171,7 @@ jobs:
               "    setState(() => pin += d);\n"
               "    if (pin.length >= 4) {\n"
               "      if (chatPin.isEmpty || pin == chatPin) { buzz(true); toast(context, 'تم فتح القفل'); Navigator.pop(context, true); }\n"
-              "      else { buzz(true); toast(context, 'الرقم غلط'); setState(() => pin = ''); }\n"
+              "      else { buzz(true); toast(context, 'الرقم غير صحيح'); setState(() => pin = ''); }\n"
               "    }\n"
               "  }")
 
@@ -197,16 +202,26 @@ jobs:
               "      client.close();\n"
               "      if (!mounted) return;\n"
               "      setState(() => checking = false);\n"
-              "      if (body['ok'] != true) return toast(context, body['error'] ?? 'الرمز غلط');\n"
+              "      if (body['ok'] != true) return toast(context, body['error'] ?? 'الرمز غير صحيح');\n"
               "      buzz(true);\n"
               "    } catch (e) {\n"
               "      if (!mounted) return;\n"
               "      setState(() => checking = false);\n"
-              "      return toast(context, 'مفيش اتصال بالسيرفر، اتأكد من النت');\n"
+              "      return toast(context, 'لا يوجد اتصال بالخادم، تأكد من الإنترنت');\n"
               "    }")
 
+          fusha = {
+            'هتلاقيها': 'ستجدها', 'عشان': 'لأجل', 'دوس': 'اضغط',
+            'الرسايل': 'الرسائل', 'مش هيوصلك': 'لن يصلك', 'هتوصلك': 'ستصلك',
+            'اتأكد': 'تأكد', 'مفيش': 'لا يوجد', 'كده': 'هكذا',
+            'دلوقتي': 'الآن', 'عايز': 'تريد', 'غلط': 'غير صحيح',
+            'حذف الدردشة': 'حذف المحادثة', 'تم حذف الدردشة': 'تم حذف المحادثة',
+          }
+          for old, new in fusha.items():
+              s = s.replace(old, new)
+
           open(p, 'w', encoding='utf-8').write(s)
-          print('edits applied, admin comment left:', 'تعليق المشرفين' in s)
+          print('edits applied, telegram open:', 'openTelegramBot(); register' in s)
           PY
 
       - name: Set app name, icon and splash color
