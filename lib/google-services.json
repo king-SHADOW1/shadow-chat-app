@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "396821690858",
+    "project_id": "shadow-chat-239ab",
+    "storage_bucket": "shadow-chat-239ab.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:396821690858:android:6b1d5496960f50a77dda93",
+        "android_client_info": {
+          "package_name": "com.shadowchat.shadow_chat"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDYPzforMq1LRex6LvR7Rxt71ULm5DQa-M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
