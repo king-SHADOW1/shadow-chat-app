@@ -295,6 +295,7 @@ jobs:
                             },""")
           s=s.replace("                            Positioned(bottom: 2, left: 2,\n                                child: verifiedBadge(owner: c.owner, size: 20)),\n","")
           s=s.replace("                  Positioned(bottom: -2, left: -2, child: verifiedBadge(size: 16)),\n","")
+          s=re.sub(r"if \(\(c\.verified \|\| c\.owner\) && c\.type ==\s*ChatType\.direct\)\s*\]\),","]),",s,count=1)
           print('badge off photo ok')
           s=s.replace("onLongPress: () => messageOptions(m),","onLongPress: () { buzz(); messageOptions(m); },")
           print('buzz places ok')
