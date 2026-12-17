@@ -48,6 +48,13 @@ jobs:
               "Future<void> main() async {\n"
               "  WidgetsFlutterBinding.ensureInitialized();\n"
               "  try { await Firebase.initializeApp(); } catch (e) {}\n"
+              "  try {\n"
+              "    final p = await SharedPreferences.getInstance();\n"
+              "    myPhone = p.getString('phone') ?? '';\n"
+              "    savedName = p.getString('name') ?? '';\n"
+              "    savedUsername = p.getString('username') ?? '';\n"
+              "    chatPin = p.getString('pin') ?? '';\n"
+              "  } catch (e) {}\n"
               "  runApp(const ShadowApp());\n"
               "}\n"
               "bool pushRegistered = false;\n"
@@ -64,6 +71,14 @@ jobs:
           rep("final appRefresh = ValueNotifier<int>(0);",
               "final appRefresh = ValueNotifier<int>(0);\n"
               "String chatPin = '';\n"
+              "String savedName = '', savedUsername = '';\n"
+              "Future<void> saveSession(String name, String username) async {\n"
+              "  final p = await SharedPreferences.getInstance();\n"
+              "  await p.setString('phone', myPhone);\n"
+              "  await p.setString('name', name);\n"
+              "  await p.setString('username', username);\n"
+              "  await p.setString('pin', chatPin);\n"
+              "}\n"
               "String myPhone = '';\n"
               "const sbUrl = 'https://gjxdqljudgptkxxqjzes.supabase.co';\n"
               "const sbKey = 'sb_publishable_yL9gisXTgC7i7Zxv_lrt-Q_WX2DvKMi';\n"
@@ -133,6 +148,12 @@ jobs:
               "  await sbPost('whatsapp_queue', {'phone': digits, 'message': 'رمز تأكيد Shadow Chat هو: $code'});\n"
               "}\n"
               "void buzz([bool strong = false]) { if (strong) { HapticFeedback.heavyImpact(); } else { HapticFeedback.mediumImpact(); } }")
+
+          s = s.replace("home: const LoginScreen(),",
+                        "home: myPhone.isEmpty ? const LoginScreen() : HomeScreen(myName: savedName, myUsername: savedUsername, myNumber: myPhone),")
+          s = s.replace("home: LoginScreen(),",
+                        "home: myPhone.isEmpty ? LoginScreen() : HomeScreen(myName: savedName, myUsername: savedUsername, myNumber: myPhone),")
+          print('session home ok:', 'savedName' in s)
 
           rep("bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;",
               "bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;\n"
@@ -249,7 +270,7 @@ jobs:
               "Navigator.of(context).push(MaterialPageRoute(builder: (_) => LockScreen(type: lockType))).then((_) => setState(() => appLock = false));")
 
           rep("              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),",
-              "              _tile(Icons.lock_outline_rounded, 'رقم قفل المحادثات', sub: chatPin.isEmpty ? 'غير معيّن، اضغط لتعيينه' : 'معيّن، اكتبه في البحث لتظهر المحادثات المقفلة', onTap: () { buzz(); final ctrl = TextEditingController(); showDialog(context: context, builder: (_) => AlertDialog(title: const Text('رقم قفل المحادثات'), content: TextField(controller: ctrl, keyboardType: TextInputType.number, maxLength: 4, obscureText: true, decoration: const InputDecoration(hintText: '4 أرقام')), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')), TextButton(onPressed: () { if (ctrl.text.length == 4) { setState(() => chatPin = ctrl.text); buzz(true); toast(context, 'تم تعيين الرقم، اكتبه في البحث لرؤية المحادثات المقفلة'); } Navigator.pop(context); }, child: const Text('حفظ'))])); }),\n"
+              "              _tile(Icons.lock_outline_rounded, 'رقم قفل المحادثات', sub: chatPin.isEmpty ? 'غير معيّن، اضغط لتعيينه' : 'معيّن، اكتبه في البحث لتظهر المحادثات المقفلة', onTap: () { buzz(); final ctrl = TextEditingController(); showDialog(context: context, builder: (_) => AlertDialog(title: const Text('رقم قفل المحادثات'), content: TextField(controller: ctrl, keyboardType: TextInputType.number, maxLength: 4, obscureText: true, decoration: const InputDecoration(hintText: '4 أرقام')), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')), TextButton(onPressed: () { if (ctrl.text.length == 4) { setState(() => chatPin = ctrl.text); saveSession(widget.myName, widget.myUsername); buzz(true); toast(context, 'تم تعيين الرقم، اكتبه في البحث لرؤية المحادثات المقفلة'); } Navigator.pop(context); }, child: const Text('حفظ'))])); }),\n"
               "              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),")
 
           rep("  void press(String d) {\n"
@@ -380,6 +401,7 @@ jobs:
                       "  void initState() {\n"
                       "    super.initState();\n"
                       "    myPhone = widget.myNumber;\n"
+                      "    saveSession(widget.myName, widget.myUsername);\n"
                       "    registerPush();\n"
                       "    loadChats();\n"
                       "    chatsTimer = Timer.periodic(const Duration(seconds: 5), (_) => loadChats());\n"
@@ -389,6 +411,8 @@ jobs:
                       "  Future<void> loadChats() async {\n"
                       "    final me = myPhone.replaceAll('+', '%2B');\n"
                       "    final people = await sbGet('profiles?select=phone,name,username&phone=neq.$me&order=created_at.asc');\n"
+                      "    final settings = await sbGet('chat_settings?select=*&phone=eq.$me');\n"
+                      "    final setBy = {for (final r in settings) r['chat_key'].toString(): r};\n"
                       "    final msgs = await sbGet('messages?select=sender_phone,receiver_phone,body,created_at&or=(sender_phone.eq.$me,receiver_phone.eq.$me)&order=created_at.desc&limit=200');\n"
                       "    if (!mounted) return;\n"
                       "    final lastBy = <String, dynamic>{};\n"
@@ -403,6 +427,8 @@ jobs:
                       "        final last = lastBy[p['phone']];\n"
                       "        final c = keep[p['phone']] ?? ChatItem(p['name'] ?? p['username'] ?? 'مستخدم', '', '', slug: p['username'] ?? '');\n"
                       "        c.phone = p['phone'];\n"
+                      "        final st = setBy[p['phone']];\n"
+                      "        if (st != null) { c.muted = st['muted'] == true; c.pinned = st['pinned'] == true; c.blocked = st['blocked'] == true; c.archived = st['archived'] == true; }\n"
                       "        c.last = last?['body'] ?? 'ابدأ المحادثة';\n"
                       "        c.time = last == null ? '' : fmtTime(last['created_at']);\n"
                       "        chats.add(c);\n"
@@ -483,7 +509,6 @@ jobs:
           s = re.sub(r"if \(\(c\.verified \|\| c\.owner\) && c\.type ==\s*ChatType\.direct\)\s*\]\),", "]),", s, count=1)
           print('badge fix ok')
 
-          # المرفقات الحقيقية وحد الحجم
           rep("void buzz([bool strong = false])",
               "Future<String?> uploadAny(String path) async {\n"
               "  try {\n"
@@ -509,10 +534,10 @@ jobs:
               "    String? path;\n"
               "    int size = 0;\n"
               "    if (kind == 'ملف') {\n"
-              "      final r = await FilePicker.platform.pickFiles();\n"
-              "      if (r == null || r.files.single.path == null) return;\n"
-              "      path = r.files.single.path;\n"
-              "      size = r.files.single.size;\n"
+              "      final f = await FilePicker.pickFile();\n"
+              "      if (f == null || f.path == null) return;\n"
+              "      path = f.path;\n"
+              "      size = await f.length() ?? 0;\n"
               "    } else {\n"
               "      final x = kind == 'فيديو'\n"
               "          ? await ImagePicker().pickVideo(source: ImageSource.gallery)\n"
@@ -630,7 +655,8 @@ jobs:
                 'banner:', '!c.ai' in s,
                 'camera:', 'uploadMedia' in s,
                 'push:', 'registerPush' in s,
-                'attachments:', 'sendPicked' in s)
+                'attachments:', 'sendPicked' in s,
+                'session:', 'saveSession' in s)
           PY
 
       - name: Analyze
