@@ -145,13 +145,32 @@ jobs:
               "  await sbPost('login_codes', {'phone': fullNumber, 'code': code});\n"
               "  await sbPost('whatsapp_queue', {'phone': digits, 'message': 'رمز تأكيد Shadow Chat هو: $code'});\n"
               "}\n"
+              "Future<String> callAi(String prompt) async {\n"
+              "  try {\n"
+              "    final client = HttpClient();\n"
+              "    client.connectionTimeout = const Duration(seconds: 30);\n"
+              "    final req = await client.postUrl(Uri.parse('$sbUrl/functions/v1/lumen-ai'));\n"
+              "    req.headers.contentType = ContentType.json;\n"
+              "    req.headers.set('apikey', sbKey);\n"
+              "    req.headers.set('Authorization', 'Bearer $sbKey');\n"
+              "    req.write(jsonEncode({'message': prompt, 'prompt': prompt, 'text': prompt}));\n"
+              "    final res = await req.close();\n"
+              "    final body = await res.transform(utf8.decoder).join();\n"
+              "    client.close();\n"
+              "    final data = jsonDecode(body);\n"
+              "    if (data is Map) {\n"
+              "      for (final k in ['reply', 'response', 'text', 'answer', 'output', 'result']) {\n"
+              "        if (data[k] != null && data[k].toString().isNotEmpty) return data[k].toString();\n"
+              "      }\n"
+              "      if (data['error'] != null) return 'حدث خطأ: ${data['error']}';\n"
+              "    }\n"
+              "    return body.isEmpty ? 'لم يصل رد، حاول مرة أخرى' : body;\n"
+              "  } catch (e) { return 'لا يوجد اتصال بالخادم، تأكد من الإنترنت وحاول مرة أخرى'; }\n"
+              "}\n"
               "void buzz([bool strong = false]) { if (strong) { HapticFeedback.heavyImpact(); } else { HapticFeedback.mediumImpact(); } }")
 
-          s = s.replace("home: const LoginScreen(),",
-                        "home: myPhone.isEmpty ? const LoginScreen() : HomeScreen(myName: savedName, myUsername: savedUsername, myNumber: myPhone),")
-          s = s.replace("home: LoginScreen(),",
-                        "home: myPhone.isEmpty ? LoginScreen() : HomeScreen(myName: savedName, myUsername: savedUsername, myNumber: myPhone),")
-          print('session home ok:', 'savedName' in s)
+          rep("child: const AuthScreen()",
+              "child: myPhone.isEmpty ? const AuthScreen() : HomeScreen(myName: savedName, myUsername: savedUsername, myNumber: myPhone)")
 
           rep("bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;",
               "bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;\n"
@@ -171,7 +190,7 @@ jobs:
 
           rep("_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),",
               "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () async { Navigator.pop(context); final x = await ImagePicker().pickImage(source: ImageSource.camera); if (x == null) return; final url = await uploadMedia(x.path); if (url == null || !mounted) return; setState(() => messages.add(Msg(url, true, 'الآن'))); if (widget.item.phone.isNotEmpty) { await sbPost('messages', {'sender_phone': myPhone, 'receiver_phone': widget.item.phone, 'body': url}); loadMessages(); } }),\n"
-              "                if (widget.item.type != ChatType.group || widget.item.myRole != 'عضو') ...[\n"
+              "                if (widget.item.type == ChatType.group && widget.item.myRole != 'عضو') ...[\n"
               "                  _attachOption(Icons.poll_outlined, 'استطلاع رأي', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء استطلاع رأي'); }),\n"
               "                  _attachOption(Icons.quiz_outlined, 'اختبار', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء اختبار'); }),\n"
               "                  _attachOption(Icons.help_outline_rounded, 'سؤال', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء سؤال'); }),\n"
@@ -420,8 +439,11 @@ jobs:
                       "    }\n"
                       "    setState(() {\n"
                       "      final keep = {for (final c in chats) c.phone: c};\n"
+                      "      final seen = <String>{};\n"
                       "      chats.clear();\n"
                       "      for (final p in people) {\n"
+                      "        final key = (p['username'] ?? p['phone']).toString().toLowerCase();\n"
+                      "        if (!seen.add(key)) continue;\n"
                       "        final last = lastBy[p['phone']];\n"
                       "        final c = keep[p['phone']] ?? ChatItem(p['name'] ?? p['username'] ?? 'مستخدم', '', '', slug: p['username'] ?? '');\n"
                       "        c.phone = p['phone'];\n"
@@ -485,6 +507,31 @@ jobs:
               "    if (widget.item.phone.isNotEmpty) {\n"
               "      sbPost('messages', {'sender_phone': myPhone, 'receiver_phone': widget.item.phone, 'body': text}).then((_) => loadMessages());\n"
               "    }")
+
+          s2 = re.sub(r"    if \(widget\.item\.ai\) \{\n      Timer\(const Duration\(milliseconds: 900\).*?\n    \}\n  \}\n",
+                      "    if (widget.item.ai) {\n"
+                      "      callAi(text).then((reply) {\n"
+                      "        if (!mounted) return;\n"
+                      "        setState(() => messages.add(Msg(reply, false, 'الآن')));\n"
+                      "      });\n"
+                      "    }\n"
+                      "  }\n",
+                      s, count=1, flags=re.S)
+          print('ai send replaced:', s2 != s)
+          s = s2
+
+          s2 = re.sub(r"  void summarize\(\) \{.*?\n  \}\n",
+                      "  void summarize() {\n"
+                      "    toast(context, 'جاري التلخيص...');\n"
+                      "    final history = messages.map((m) => '${m.mine ? 'أنا' : widget.item.name}: ${m.text}').join('\\n');\n"
+                      "    callAi('لخص المحادثة التالية بالعربية في نقاط قصيرة:\\n$history').then((reply) {\n"
+                      "      if (!mounted) return;\n"
+                      "      setState(() => messages.add(Msg(reply, false, 'الآن')));\n"
+                      "    });\n"
+                      "  }\n",
+                      s, count=1, flags=re.S)
+          print('summarize replaced:', s2 != s)
+          s = s2
 
           rep("            if (m.mine)\n"
               "              _optionTile(Icons.delete_forever_outlined, 'حذف عند الكل',",
@@ -646,15 +693,24 @@ jobs:
           for old, new in fusha.items():
               s = s.replace(old, new)
 
+          checks = {
+            'demo chats removed': "ChatItem('سارة'" not in s and "ChatItem('محمود'" not in s,
+            'loadChats': 'loadChats' in s,
+            'ai connected': 'functions/v1/lumen-ai' in s and 'عند ربط النموذج الحقيقي' not in s,
+            'session splash': 'myPhone.isEmpty ? const AuthScreen()' in s,
+            'login': 'password_hash' in s,
+            'messages': 'loadMessages' in s,
+            'push': 'registerPush' in s,
+            'attachments': 'sendPicked' in s,
+          }
+          for k, v in checks.items():
+              print('CHECK', k, v)
+          failed = [k for k, v in checks.items() if not v]
+          if failed:
+              raise SystemExit('EDITS FAILED: ' + ', '.join(failed))
+
           open(p, 'w', encoding='utf-8').write(s)
-          print('edits applied, login:', 'password_hash' in s,
-                'chats:', 'loadChats' in s,
-                'messages:', 'loadMessages' in s,
-                'banner:', '!c.ai' in s,
-                'camera:', 'uploadMedia' in s,
-                'push:', 'registerPush' in s,
-                'attachments:', 'sendPicked' in s,
-                'session:', 'saveSession' in s)
+          print('all edits applied')
           PY
 
       - name: Analyze
@@ -668,6 +724,7 @@ jobs:
           if 'INTERNET' not in s:
               s=s.replace('<application','<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <application',1)
           open(p,'w',encoding='utf-8').write(s)
+          g='scaffold/android/app/src/main/AndroidManifest.xml'
           g='scaffold/android/app/build.gradle.kts'; t=open(g,encoding='utf-8').read()
           t=t.replace('applicationId = "com.shadowchat.shadow_chat"','applicationId = "com.shadowchat.app"')
           open(g,'w',encoding='utf-8').write(t)
