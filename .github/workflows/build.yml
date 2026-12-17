@@ -1,4 +1,6 @@
 name: Build Shadow Chat
+permissions:
+  contents: write
 
 on:
   push:
@@ -275,7 +277,6 @@ jobs:
 
           rep("onTap: send,", "onTap: () { buzz(true); send(); },")
 
-          # كلمة السر توصل لشاشة الرمز وتتخزن مشفرة
           rep("  final String fullNumber, channel, myName, myUsername;",
               "  final String fullNumber, channel, myName, myUsername, myPassword;")
           rep("      required this.myName, required this.myUsername, this.isReset = false});",
@@ -343,7 +344,6 @@ jobs:
           s = s.replace("toast(context, 'أُعيد إرسال الرمز');",
                         "if (widget.channel == 'واتساب') sendWhatsAppCode(widget.fullNumber); toast(context, 'أُعيد إرسال الرمز');")
 
-          # الدخول: مقارنة الرقم أو اليوزر وكلمة السر بالمسجل
           login_new = '''  Future<void> login() async {
               final id = identifier.text.trim().replaceAll('@', '');
               if (id.isEmpty) return toast(context, 'أدخل الرقم أو اسم المستخدم');
@@ -373,7 +373,6 @@ jobs:
           print('login replaced:', s2 != s)
           s = s2
 
-          # القائمة الحقيقية بدل الوهمية
           s2 = re.sub(r"  final chats = <ChatItem>\[.*?\n  \];\n",
                       "  final chats = <ChatItem>[];\n"
                       "  Timer? chatsTimer;\n"
@@ -414,7 +413,6 @@ jobs:
           print('chats replaced:', s2 != s)
           s = s2
 
-          # الرسايل الحقيقية جوه المحادثة
           rep("                : [\n"
               "                    Msg('مرحبًا، كيف حالك؟', false, '10:20'),\n"
               "                    Msg('بخير الحمد لله، وأنت؟', true, '10:22'),\n"
@@ -464,13 +462,11 @@ jobs:
               "      sbPost('messages', {'sender_phone': myPhone, 'receiver_phone': widget.item.phone, 'body': text}).then((_) => loadMessages());\n"
               "    }")
 
-          # المشرف يحذف رسايل أي حد
           rep("            if (m.mine)\n"
               "              _optionTile(Icons.delete_forever_outlined, 'حذف عند الكل',",
               "            if (m.mine || widget.item.myRole != 'عضو')\n"
               "              _optionTile(Icons.delete_forever_outlined, 'حذف عند الكل',")
 
-          # البانر للأشخاص بس
           rep("                      if (c.type == ChatType.direct)\n"
               "                        Container(\n"
               "                          height: 130, width: double.infinity,",
@@ -482,13 +478,86 @@ jobs:
           rep("                          roundAvatar(context, size: c.type == ChatType.direct ? 80 : 72,",
               "                          roundAvatar(context, size: c.type == ChatType.direct && !c.ai ? 80 : 72,")
 
-          # علامة التوثيق جنب الاسم مش على الصورة
           s = s.replace("                            Positioned(bottom: 2, left: 2,\n                                child: verifiedBadge(owner: c.owner, size: 20)),\n", "")
           s = s.replace("                  Positioned(bottom: -2, left: -2, child: verifiedBadge(size: 16)),\n", "")
           s = re.sub(r"if \(\(c\.verified \|\| c\.owner\) && c\.type ==\s*ChatType\.direct\)\s*\]\),", "]),", s, count=1)
           print('badge fix ok')
 
-          # نقش القفل بالسحب
+          # المرفقات الحقيقية وحد الحجم
+          rep("void buzz([bool strong = false])",
+              "Future<String?> uploadAny(String path) async {\n"
+              "  try {\n"
+              "    final name = '${DateTime.now().millisecondsSinceEpoch}_${path.split('/').last}';\n"
+              "    final client = HttpClient();\n"
+              "    final req = await client.postUrl(Uri.parse('$sbUrl/storage/v1/object/media/$name'));\n"
+              "    req.headers.set('apikey', sbKey);\n"
+              "    req.headers.set('Authorization', 'Bearer $sbKey');\n"
+              "    req.headers.contentType = ContentType('application', 'octet-stream');\n"
+              "    req.add(await File(path).readAsBytes());\n"
+              "    final res = await req.close();\n"
+              "    await res.drain();\n"
+              "    client.close();\n"
+              "    if (res.statusCode >= 300) return null;\n"
+              "    return '$sbUrl/storage/v1/object/public/media/$name';\n"
+              "  } catch (e) { return null; }\n"
+              "}\n"
+              "void buzz([bool strong = false])")
+
+          rep("  Future<void> _editAndSend(String kind) async {",
+              "  Future<void> sendPicked(String kind) async {\n"
+              "    Navigator.pop(context);\n"
+              "    String? path;\n"
+              "    int size = 0;\n"
+              "    if (kind == 'ملف') {\n"
+              "      final r = await FilePicker.platform.pickFiles();\n"
+              "      if (r == null || r.files.single.path == null) return;\n"
+              "      path = r.files.single.path;\n"
+              "      size = r.files.single.size;\n"
+              "    } else {\n"
+              "      final x = kind == 'فيديو'\n"
+              "          ? await ImagePicker().pickVideo(source: ImageSource.gallery)\n"
+              "          : await ImagePicker().pickImage(source: ImageSource.gallery);\n"
+              "      if (x == null) return;\n"
+              "      path = x.path;\n"
+              "      size = await x.length();\n"
+              "    }\n"
+              "    final mb = size / (1024 * 1024);\n"
+              "    if (mb > 25) { if (mounted) toast(context, 'حجم الملف ${mb.toStringAsFixed(1)} ميجا والحد 25 ميجا'); return; }\n"
+              "    if (mounted) toast(context, 'جاري الرفع...');\n"
+              "    final url = await uploadAny(path!);\n"
+              "    if (url == null || !mounted) { if (mounted) toast(context, 'فشل الرفع، تأكد من الإنترنت'); return; }\n"
+              "    buzz(true);\n"
+              "    setState(() { messages.add(Msg(url, true, 'الآن')); widget.item.last = kind; widget.item.time = 'الآن'; });\n"
+              "    if (widget.item.phone.isNotEmpty) {\n"
+              "      await sbPost('messages', {'sender_phone': myPhone, 'receiver_phone': widget.item.phone, 'body': url});\n"
+              "      loadMessages();\n"
+              "    }\n"
+              "  }\n"
+              "\n"
+              "  Future<void> _editAndSend(String kind) async {")
+
+          rep("_attachOption(Icons.image_outlined, 'صورة', () => _editAndSend('صورة')),",
+              "_attachOption(Icons.image_outlined, 'صورة', () => sendPicked('صورة')),")
+          rep("_attachOption(Icons.videocam_outlined, 'فيديو', () => _editAndSend('فيديو')),",
+              "_attachOption(Icons.videocam_outlined, 'فيديو', () => sendPicked('فيديو')),")
+          s = s.replace(
+              "                _attachOption(Icons.insert_drive_file_outlined, 'ملف', () {\n"
+              "                  Navigator.pop(context);\n"
+              "                  addMedia(MediaResult('ملف', Icons.insert_drive_file_outlined));\n"
+              "                }),",
+              "                _attachOption(Icons.insert_drive_file_outlined, 'ملف', () => sendPicked('ملف')),")
+          print('attachments ok:', 'sendPicked' in s)
+
+          rep("  void send() {\n"
+              "    final text = input.text.trim();\n"
+              "    if (text.isEmpty) return;",
+              "  void send() {\n"
+              "    final text = input.text.trim();\n"
+              "    if (text.isEmpty) return;\n"
+              "    final limit = widget.item.ai ? 20000 : 4096;\n"
+              "    if (text.length > limit) { buzz(true); toast(context, 'الرسالة ${text.length} حرف والحد $limit حرف'); return; }")
+          print('limits ok:', '20000' in s)
+
           old_pattern = """              if (widget.type == 'نقش')
                 Wrap(
                   spacing: 34, runSpacing: 34,
@@ -560,7 +629,8 @@ jobs:
                 'messages:', 'loadMessages' in s,
                 'banner:', '!c.ai' in s,
                 'camera:', 'uploadMedia' in s,
-                'push:', 'registerPush' in s)
+                'push:', 'registerPush' in s,
+                'attachments:', 'sendPicked' in s)
           PY
 
       - name: Analyze
@@ -626,9 +696,9 @@ jobs:
           unzip -t scaffold/build/app/outputs/flutter-apk/app-release.apk | tail -3
           sha256sum scaffold/build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: shadow-chat-apk
-          path: scaffold/build/app/outputs/flutter-apk/app-release.apk
-          compression-level: 0
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest scaffold/build/app/outputs/flutter-apk/app-release.apk --title "Shadow Chat latest" --notes "Latest build"
