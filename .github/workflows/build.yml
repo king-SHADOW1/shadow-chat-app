@@ -18,7 +18,7 @@ jobs:
         run: cp -r lib/. scaffold/lib/
       - name: Add packages
         working-directory: scaffold
-        run: flutter pub add url_launcher crypto firebase_core firebase_messaging
+        run: flutter pub add url_launcher crypto firebase_core firebase_messaging image_picker
       - name: Apply Shadow Chat edits
         run: |
           python3 - <<'PY'
@@ -28,7 +28,7 @@ jobs:
               global s
               if o not in s: print('NOT FOUND:',o[:60])
               s=s.replace(o,n,1)
-          rep("import 'dart:async';","import 'dart:async';\nimport 'dart:convert';\nimport 'dart:io';\nimport 'dart:math';\nimport 'package:crypto/crypto.dart';\nimport 'package:url_launcher/url_launcher.dart';\nimport 'package:firebase_core/firebase_core.dart';\nimport 'package:firebase_messaging/firebase_messaging.dart';")
+          rep("import 'dart:async';","import 'dart:async';\nimport 'dart:convert';\nimport 'dart:io';\nimport 'dart:math';\nimport 'package:crypto/crypto.dart';\nimport 'package:url_launcher/url_launcher.dart';\nimport 'package:firebase_core/firebase_core.dart';\nimport 'package:firebase_messaging/firebase_messaging.dart';\nimport 'package:image_picker/image_picker.dart';")
           rep("void main() => runApp(const ShadowApp());",'''Future<void> main() async {
             WidgetsFlutterBinding.ensureInitialized();
             try { await Firebase.initializeApp(); } catch (e) {}
@@ -83,6 +83,16 @@ jobs:
             await sbPost('login_codes',{'phone':n,'code':code});
             await sbPost('whatsapp_queue',{'phone':n.replaceAll(RegExp(r'[^0-9]'),''),'message':'رمز تأكيد Shadow Chat هو: $code'});
           }
+          Future<String?> uploadMedia(String path) async {
+            try{final name='${DateTime.now().millisecondsSinceEpoch}_${path.split('/').last}';
+            final c=HttpClient();final r=await c.postUrl(Uri.parse('$sbUrl/storage/v1/object/media/$name'));
+            r.headers.set('apikey',sbKey);r.headers.set('Authorization','Bearer $sbKey');
+            r.headers.contentType=ContentType('image','jpeg');
+            r.add(await File(path).readAsBytes());
+            final res=await r.close();await res.drain();c.close();
+            if(res.statusCode>=300)return null;
+            return '$sbUrl/storage/v1/object/public/media/$name';}catch(e){return null;}
+          }
           void buzz([bool strong=false]){if(strong){HapticFeedback.heavyImpact();}else{HapticFeedback.lightImpact();}}'''
           rep("final appRefresh = ValueNotifier<int>(0);",helpers)
           rep("bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;",
@@ -92,12 +102,17 @@ jobs:
           rep("Positioned(bottom: -4, right: 8,","Positioned(bottom: 4, right: 14,")
           rep("GestureDetector(onTap: () => setState(() => m.reposts++),",
               "GestureDetector(behavior: HitTestBehavior.opaque, onTap: () { buzz(); setState(() => m.reposts++); forwardMessage(m); },")
+          rep("_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),",
+              "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () async { Navigator.pop(context); final x=await ImagePicker().pickImage(source: ImageSource.camera); if(x==null)return; final url=await uploadMedia(x.path); if(url==null||!mounted)return; setState(()=>messages.add(Msg(url,true,'الآن'))); if(widget.item.type==ChatType.direct&&widget.item.phone.isNotEmpty) sbPost('messages',{'sender':myPhone,'receiver':widget.item.phone,'text':url}); else if(widget.item.groupId!=0) sbPost('group_messages',{'group_id':widget.item.groupId,'sender':myPhone,'text':url}); }),")
           rep("ghostButton(context, 'التأكيد عبر تيليجرام', () => register('تيليجرام')),",
               "ghostButton(context, 'التأكيد عبر تيليجرام', () { openTelegramBot(); register('تيليجرام'); }),\n                        const SizedBox(height: 10),\n                        Text('بالضغط على إرسال الرمز فأنت توافق على شروط الاستخدام وسياسة الخصوصية', textAlign: TextAlign.center, style: TextStyle(color: context.sub, fontSize: 12)),")
           rep("final filters = ['الكل', 'محادثات', 'مجموعات'];","final filters = ['الكل', 'محادثات', 'مجموعات', 'المؤرشفة'];")
           rep("var list = chats.where((c) => c.type != ChatType.channel && c.name.contains(query)).toList();",
               "final showLocked = chatPin.isNotEmpty && query == chatPin;\n    var list = chats.where((c) => c.type != ChatType.channel && (showLocked ? c.locked : !c.locked && c.name.contains(query)) && (filter == 3 ? c.archived : !c.archived) && (filter != 2 || c.type == ChatType.group) && (filter != 1 || c.type == ChatType.direct)).toList();")
-          options='''  void chatOptions(ChatItem c) {
+          options='''  void saveSetting(ChatItem c) {
+              sbPost('chat_settings?on_conflict=phone,chat_key',{'phone':myPhone,'chat_key':c.phone.isNotEmpty?c.phone:c.name,'muted':c.muted,'pinned':c.pinned,'blocked':c.blocked,'archived':c.archived});
+            }
+            void chatOptions(ChatItem c) {
               final direct=c.type==ChatType.direct;
               sheet(Column(mainAxisSize: MainAxisSize.min, children: [
                 const SizedBox(height: 12),
@@ -105,14 +120,14 @@ jobs:
                 const SizedBox(height: 8),
                 ListTile(leading: modernIcon(c.muted?Icons.notifications_none_rounded:Icons.notifications_off_outlined,size:36),
                   title: Text(c.muted?'إلغاء الكتم':'كتم الإشعارات',style:TextStyle(color:context.fg)),
-                  onTap:(){buzz();setState(()=>c.muted=!c.muted);Navigator.pop(context);toast(context,c.muted?'تم الكتم':'تم إلغاء الكتم');}),
+                  onTap:(){buzz();setState(()=>c.muted=!c.muted);saveSetting(c);Navigator.pop(context);toast(context,c.muted?'تم الكتم':'تم إلغاء الكتم');}),
                 ListTile(leading: modernIcon(c.pinned?Icons.push_pin_rounded:Icons.push_pin_outlined,size:36),
                   title: Text(c.pinned?'إلغاء التثبيت':'تثبيت في الأعلى',style:TextStyle(color:context.fg)),
-                  onTap:(){buzz();setState(()=>c.pinned=!c.pinned);Navigator.pop(context);}),
+                  onTap:(){buzz();setState(()=>c.pinned=!c.pinned);saveSetting(c);Navigator.pop(context);}),
                 if(direct)...[
                   ListTile(leading: modernIcon(Icons.archive_outlined,size:36),
                     title: Text(c.archived?'إلغاء الأرشفة':'أرشفة',style:TextStyle(color:context.fg)),
-                    onTap:(){buzz();setState(()=>c.archived=!c.archived);Navigator.pop(context);toast(context,c.archived?'تمت الأرشفة، ستجدها في تبويب المؤرشفة':'عادت من الأرشفة');}),
+                    onTap:(){buzz();setState(()=>c.archived=!c.archived);saveSetting(c);Navigator.pop(context);toast(context,c.archived?'تمت الأرشفة، ستجدها في تبويب المؤرشفة':'عادت من الأرشفة');}),
                   ListTile(leading: modernIcon(Icons.lock_outline_rounded,size:36),
                     title: Text(c.locked?'إلغاء قفل المحادثة':'قفل المحادثة',style:TextStyle(color:context.fg)),
                     onTap:(){buzz(true);Navigator.pop(context);
@@ -123,7 +138,7 @@ jobs:
                 Divider(color: context.line, height: 24),
                 if(direct) ListTile(leading: modernIcon(Icons.block_outlined,size:36,color:c.blocked?primary:Colors.redAccent),
                   title: Text(c.blocked?'إلغاء الحظر':'حظر',style:TextStyle(color:c.blocked?context.fg:Colors.redAccent)),
-                  onTap:(){buzz();setState(()=>c.blocked=!c.blocked);Navigator.pop(context);toast(context,c.blocked?'تم الحظر':'تم إلغاء الحظر');}),
+                  onTap:(){buzz();setState(()=>c.blocked=!c.blocked);saveSetting(c);Navigator.pop(context);toast(context,c.blocked?'تم الحظر':'تم إلغاء الحظر');}),
                 ListTile(leading: modernIcon(Icons.flag_outlined,size:36,color:Colors.redAccent),
                   title: const Text('إبلاغ',style:TextStyle(color:Colors.redAccent)),
                   onTap:(){buzz();Navigator.pop(context);reportSheet(context,c.name);}),
@@ -189,10 +204,6 @@ jobs:
               "      required this.myName, required this.myUsername, this.myPassword = '', this.isReset = false});")
           rep("            myName: name.text.trim(),\n            myUsername: user)));",
               "            myName: name.text.trim(),\n            myUsername: user,\n            myPassword: password.text)));")
-          # أسماء خانات شاشة الدخول من ملفك نفسه
-          auth=s[s.find('class _AuthState'):s.find('class _AuthState')+4000]
-          ctrls=re.findall(r'TextEditingController\(\)\s*[,;]?\s*(\w+)?|(\w+)\s*=\s*TextEditingController',auth)
-          print('auth controllers:',ctrls)
           login_fn='''  Future<void> login() async {
               final digits=phone.text.replaceAll(RegExp(r'[^0-9]'),'');
               if(digits.length<9||password.text.isEmpty){buzz(true);return toast(context,'ادخل رقمك وكلمة المرور');}
@@ -283,14 +294,11 @@ jobs:
                               }
                               if (boxes.every((b) => b.text.isNotEmpty)) verify();
                             },""")
-          # علامة التوثيق جنب الاسم بس، مش على الصورة
           s=s.replace("                            Positioned(bottom: 2, left: 2,\n                                child: verifiedBadge(owner: c.owner, size: 20)),\n","")
           s=s.replace("                  Positioned(bottom: -2, left: -2, child: verifiedBadge(size: 16)),\n","")
           print('badge off photo ok')
-          # الهزات في أماكنها بس
           s=s.replace("onLongPress: () => messageOptions(m),","onLongPress: () { buzz(); messageOptions(m); },")
           print('buzz places ok')
-          # تحقق واتساب من جدول أكواد واتساب نفسه
           s=s.replace(
             "try{\n                final c=HttpClient();final r=await c.postUrl(Uri.parse('$sbUrl/functions/v1/telegram-login'));",
             """if(widget.channel=='واتساب'){
