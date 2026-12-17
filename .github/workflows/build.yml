@@ -314,11 +314,14 @@ jobs:
         run: |
           cp lib/google-services.json scaffold/android/app/google-services.json
           python3 - <<'PY'
+          import re
           p='scaffold/android/settings.gradle.kts';s=open(p).read()
-          s=s.replace('id("com.android.application")','id("com.android.application")\n    id("com.google.gms.google-services") version "4.4.2" apply false',1)
+          s=re.sub(r'(id\("com\.android\.application"\)[^\n]*\n)',
+                   r'\1    id("com.google.gms.google-services") version "4.4.2" apply false\n',s,count=1)
           open(p,'w').write(s)
           p='scaffold/android/app/build.gradle.kts';s=open(p).read()
-          s=s.replace('id("com.android.application")','id("com.android.application")\n    id("com.google.gms.google-services")',1)
+          s=re.sub(r'(id\("com\.android\.application"\)\n)',
+                   r'\1    id("com.google.gms.google-services")\n',s,count=1)
           open(p,'w').write(s);print('firebase gradle ok')
           PY
       - name: Set app name, icon and splash color
