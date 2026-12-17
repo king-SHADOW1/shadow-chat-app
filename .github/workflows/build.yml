@@ -92,8 +92,6 @@ jobs:
           rep("Positioned(bottom: -4, right: 8,","Positioned(bottom: 4, right: 14,")
           rep("GestureDetector(onTap: () => setState(() => m.reposts++),",
               "GestureDetector(behavior: HitTestBehavior.opaque, onTap: () { buzz(); setState(() => m.reposts++); forwardMessage(m); },")
-          rep("_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),",
-              "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),\n                if ((widget.item.type == ChatType.group || widget.item.type == ChatType.channel) && widget.item.myRole != 'عضو') ...[\n                  _attachOption(Icons.poll_outlined, 'استطلاع رأي', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء استطلاع رأي'); }),\n                  _attachOption(Icons.quiz_outlined, 'اختبار', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء اختبار'); }),\n                  _attachOption(Icons.help_outline_rounded, 'سؤال', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء سؤال'); }),\n                ],")
           rep("ghostButton(context, 'التأكيد عبر تيليجرام', () => register('تيليجرام')),",
               "ghostButton(context, 'التأكيد عبر تيليجرام', () { openTelegramBot(); register('تيليجرام'); }),\n                        const SizedBox(height: 10),\n                        Text('بالضغط على إرسال الرمز فأنت توافق على شروط الاستخدام وسياسة الخصوصية', textAlign: TextAlign.center, style: TextStyle(color: context.sub, fontSize: 12)),")
           rep("final filters = ['الكل', 'محادثات', 'مجموعات'];","final filters = ['الكل', 'محادثات', 'مجموعات', 'المؤرشفة'];")
@@ -148,7 +146,7 @@ jobs:
           '''
           s=re.sub(r"  void chatOptions\(ChatItem c\) \{.*?\n  \}\n\n  @override",options+"\n  @override",s,count=1,flags=re.S)
           rep("void openChat(ChatItem c) => Navigator.of(context)\n      .push(MaterialPageRoute(builder: (_) => ChatScreen(item: c)))\n      .then((_) => setState(() {}));",
-              "void openChat(ChatItem c) async { if (c.locked) { final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted || ok != true) return; } Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(item: c))).then((_) { setState(() {}); loadChats(); }); }")
+              "void openChat(ChatItem c) async { if (c.locked) { final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted || ok != true) return; } Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(item: c))).then((_) { setState(() {}); }); }")
           rep("setState(() => appLock = false);","Navigator.of(context).push(MaterialPageRoute(builder: (_) => LockScreen(type: lockType))).then((_) => setState(() => appLock = false));")
           rep("              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),",
               "              _tile(Icons.lock_outline_rounded, 'رقم قفل المحادثات', sub: chatPin.isEmpty ? 'غير معيّن، اضغط لتعيينه' : 'معيّن، اكتبه في البحث لتظهر المحادثات المقفلة', onTap: () { buzz(); final ctrl = TextEditingController(); showDialog(context: context, builder: (_) => AlertDialog(title: const Text('رقم قفل المحادثات'), content: TextField(controller: ctrl, keyboardType: TextInputType.number, maxLength: 4, obscureText: true, decoration: const InputDecoration(hintText: '4 أرقام')), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')), TextButton(onPressed: () { if (ctrl.text.length == 4) { setState(() => chatPin = ctrl.text); buzz(true); toast(context, 'تم تعيين الرقم'); } Navigator.pop(context); }, child: const Text('حفظ'))])); }),\n              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),")
@@ -191,10 +189,14 @@ jobs:
               "      required this.myName, required this.myUsername, this.myPassword = '', this.isReset = false});")
           rep("            myName: name.text.trim(),\n            myUsername: user)));",
               "            myName: name.text.trim(),\n            myUsername: user,\n            myPassword: password.text)));")
+          # أسماء خانات شاشة الدخول من ملفك نفسه
+          auth=s[s.find('class _AuthState'):s.find('class _AuthState')+4000]
+          ctrls=re.findall(r'TextEditingController\(\)\s*[,;]?\s*(\w+)?|(\w+)\s*=\s*TextEditingController',auth)
+          print('auth controllers:',ctrls)
           login_fn='''  Future<void> login() async {
-              final digits=number.text.replaceAll(RegExp(r'[^0-9]'),'');
+              final digits=phone.text.replaceAll(RegExp(r'[^0-9]'),'');
               if(digits.length<9||password.text.isEmpty){buzz(true);return toast(context,'ادخل رقمك وكلمة المرور');}
-              final full='$countryCode$digits';
+              final full=digits.startsWith('20')?'+$digits':'+20$digits';
               final rows=await sbGet('profiles?select=*&phone=eq.${full.replaceAll('+','%2B')}');
               if(!mounted)return;
               if(rows.isEmpty)return toast(context,'لا يوجد حساب بهذا الرقم');
@@ -205,29 +207,11 @@ jobs:
             }
           '''
           s=re.sub(r"  void login\(\) \{.*?\n  \}\n",login_fn,s,count=1,flags=re.S)
-          rep("TextButton(onPressed: () => toast(context, 'سيصلك رمز التأكيد'),\n                        child: Text('نسيت كلمة المرور؟', style: TextStyle(color: context.sub))),",
-              "TextButton(onPressed: () { final digits=number.text.replaceAll(RegExp(r'[^0-9]'),''); if(digits.length<9){toast(context,'ادخل رقمك أولًا');return;} final full='$countryCode$digits'; openTelegramBot(); Navigator.of(context).push(MaterialPageRoute(builder:(_)=>OtpScreen(fullNumber:full,channel:'تيليجرام',myName:'',myUsername:'',isReset:true))); },\n                        child: Text('نسيت كلمة المرور؟', style: TextStyle(color: context.sub))),")
           rep("  void initState() {\n    super.initState();\n    startTimer();\n  }",
               "  void initState() {\n    super.initState();\n    startTimer();\n    if(widget.channel=='واتساب') sendWhatsAppCode(widget.fullNumber);\n  }")
           s=s.replace("onPressed: startTimer,","onPressed: () { startTimer(); if(widget.channel=='واتساب') sendWhatsAppCode(widget.fullNumber); else openTelegramBot(); },",1)
           rep("if (ok) {\n            buzz(true);\n            Navigator.of(context).pushAndRemoveUntil(",
               "if (ok) {\n            buzz(true); myPhone=widget.fullNumber; registerPush();\n            if(!widget.isReset&&widget.myPassword.isNotEmpty) await sbPost('profiles?on_conflict=phone',{'phone':widget.fullNumber,'name':widget.myName,'username':widget.myUsername,'password_hash':hashPass(widget.fullNumber,widget.myPassword)});\n            if(!mounted) return;\n            Navigator.of(context).pushAndRemoveUntil(")
-          rep("  @override\n  void initState() {\n    super.initState();\n    appRefresh.addListener(_refresh);\n  }",
-              "  @override\n  void initState() {\n    super.initState();\n    appRefresh.addListener(_refresh);\n    loadChats();\n    Timer.periodic(const Duration(seconds: 8), (_) { if (mounted) loadChats(); });\n  }\n  Future<void> loadChats() async {\n    if (myPhone.isEmpty) return;\n    final me=myPhone.replaceAll('+','%2B');\n    final msgs=await sbGet('messages?select=*&or=(sender.eq.$me,receiver.eq.$me)&order=created_at.asc');\n    final profs=await sbGet('profiles?select=phone,name,username');\n    final names={for(final p in profs) p['phone']: (p['name']??p['phone']) as String};\n    final byPhone=<String,List<dynamic>>{};\n    for(final m in msgs){final other=m['sender']==myPhone?m['receiver']:m['sender'];byPhone.putIfAbsent(other,()=>[]).add(m);}\n    final loaded=<ChatItem>[];\n    byPhone.forEach((phone,list){final last=list.last;\n      loaded.add(ChatItem(names[phone]??phone,last['text']??'',fmtTime(last['created_at']??''),ChatType.direct,phone:phone,unread:list.where((m)=>m['sender']!=myPhone&&m['seen']!=true).length,online:true));});\n    final memberships=await sbGet('group_members?select=group_id,role&phone=eq.$me');\n    final roles={for(final m in memberships) m['group_id']: m['role'] as String};\n    final groups=await sbGet('groups?select=*&order=created_at.desc');\n    for(final g in groups){final role=roles[g['id']];\n      loaded.add(ChatItem(g['name']??'','',fmtTime(g['created_at']??''),g['type']=='channel'?ChatType.channel:ChatType.group,joined:role!=null,myRole:role??'عضو',owner:g['owner']==myPhone,groupId:g['id'] as int));}\n    if(!mounted)return;\n    setState((){final keep=chats.where((c)=>c.locked||c.archived).toList();chats..clear()..addAll(loaded);\n      for(final k in keep){final i=chats.indexWhere((c)=>c.name==k.name&&c.type==k.type);if(i>=0){chats[i].locked=k.locked;chats[i].archived=k.archived;}}});\n  }")
-          rep("  @override\n  void initState() {\n    super.initState();\n    if (widget.item.type == ChatType.direct && widget.item.phone.isNotEmpty) loadHistory();\n  }",
-              "  Timer? _poll;\n  @override\n  void initState() {\n    super.initState();\n    if (widget.item.type == ChatType.direct && widget.item.phone.isNotEmpty) { loadHistory(); _poll=Timer.periodic(const Duration(seconds: 4), (_) { if (mounted) loadHistory(); }); }\n    else if (widget.item.groupId!=0) { loadGroupHistory(); _poll=Timer.periodic(const Duration(seconds: 4), (_) { if (mounted) loadGroupHistory(); }); }\n  }\n  @override\n  void dispose() { _poll?.cancel(); super.dispose(); }\n  Future<void> loadGroupHistory() async {\n    final rows=await sbGet('group_messages?select=*&group_id=eq.${widget.item.groupId}&order=created_at.asc');\n    if(!mounted)return;\n    setState((){messages..clear()..addAll(rows.map((r)=>Msg(r['text']??'',r['sender']==myPhone,fmtTime(r['created_at']??''))..id=(r['id']??0) as int));});\n    _scrollDown();\n  }")
-          rep("    setState(() {\n      messages.add(Msg(text, true, 'الآن'));\n      ctrl.clear();\n      replyTo = null;\n    });",
-              "    setState(() {\n      messages.add(Msg(text, true, 'الآن'));\n      ctrl.clear();\n      replyTo = null;\n    });\n    if (widget.item.type == ChatType.direct && widget.item.phone.isNotEmpty) sbPost('messages', {'sender': myPhone, 'receiver': widget.item.phone, 'text': text});\n    else if (widget.item.groupId != 0) sbPost('group_messages', {'group_id': widget.item.groupId, 'sender': myPhone, 'text': text});")
-          rep("  void deleteMessage(Msg m) {\n    setState(() => messages.remove(m));\n    Navigator.pop(context);\n  }",
-              "  void deleteMessage(Msg m) {\n    buzz(true);\n    setState(() => messages.remove(m));\n    if (m.id != 0) sbDelete(widget.item.groupId != 0 ? 'group_messages?id=eq.${m.id}' : 'messages?id=eq.${m.id}');\n    Navigator.pop(context);\n    toast(context, 'حُذفت الرسالة لدى الجميع');\n  }")
-          s=re.sub(r"  Future<void> loadHistory\(\) async \{.*?\n  \}\n","""  Future<void> loadHistory() async {
-              final me=myPhone.replaceAll('+','%2B'); final other=widget.item.phone.replaceAll('+','%2B');
-              final rows=await sbGet('messages?select=*&or=(and(sender.eq.$me,receiver.eq.$other),and(sender.eq.$other,receiver.eq.$me))&order=created_at.asc');
-              if(!mounted)return;
-              setState((){messages..clear()..addAll(rows.map((r)=>Msg(r['text']??'',r['sender']==myPhone,fmtTime(r['created_at']??''))..id=(r['id']??0) as int));});
-              _scrollDown();
-            }
-          """,s,count=1,flags=re.S)
           rep("  final List<ChatItem> chats = [","  final List<ChatItem> chats = [\n    ChatItem('Lumen AI', 'أهلًا، أنا لومين مساعدك الذكي', 'الآن', ChatType.direct, online: true, verified: true),")
           rep("void openChat(ChatItem c) async {",
               "void openChat(ChatItem c) async { if (c.name == 'Lumen AI') { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LumenScreen())); return; }")
