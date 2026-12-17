@@ -277,7 +277,8 @@ jobs:
           s=s.replace("memberList ?? [('أنت', 'مشرف'), ('محمود', 'المالك'), ('سارة', 'مشرف'), ('أحمد', 'عضو'), ('نور', 'عضو')]","memberList ?? [('أنت', 'المالك')]")
           s=re.sub(r"  void summarize\(\) \{.*?\n  \}\n","""  void summarize() {
             final missed = messages.where((m) => !m.mine && !m.system).toList();
-            setState(() => messages.add(Msg(missed.isEmpty ? 'ملخص ما فاتك: مفيش حاجة فاتتك' : 'ملخص ما فاتك:\\n' + missed.map((m) => '- ' + m.text).join('\\n'), false, 'الآن')));
+            final txt = missed.isEmpty ? 'ملخص ما فاتك: مفيش حاجة فاتتك' : 'ملخص ما فاتك: ' + missed.map((m) => m.text).join(' - ');
+            setState(() => messages.add(Msg(txt, false, 'الآن')));
           }
           """,s,count=1,flags=re.S)
           s=s.replace("textAlign: TextAlign.center, maxLength: 1,","textAlign: TextAlign.center,")
@@ -303,7 +304,7 @@ jobs:
           s=s.replace("                  Positioned(bottom: -2, left: -2, child: verifiedBadge(size: 16)),\n","")
           print('badge off photo ok')
           # الهزات في أماكنها بس
-          s=s.replace("onLongPress: () =>","onLongPress: () { buzz();")
+          s=s.replace("onLongPress: () => messageOptions(m),","onLongPress: () { buzz(); messageOptions(m); },")
           print('buzz places ok')
           # تحقق واتساب من جدول أكواد واتساب نفسه
           s=s.replace(
