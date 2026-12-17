@@ -83,7 +83,7 @@ jobs:
             await sbPost('login_codes',{'phone':n,'code':code});
             await sbPost('whatsapp_queue',{'phone':n.replaceAll(RegExp(r'[^0-9]'),''),'message':'رمز تأكيد Shadow Chat هو: $code'});
           }
-          void buzz([bool strong=false]){if(strong){HapticFeedback.heavyImpact();}else{HapticFeedback.mediumImpact();}}'''
+          void buzz([bool strong=false]){if(strong){HapticFeedback.heavyImpact();}else{HapticFeedback.lightImpact();}}'''
           rep("final appRefresh = ValueNotifier<int>(0);",helpers)
           rep("bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;",
               "bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;\n  bool archived=false, locked=false;\n  String phone='';\n  int groupId=0;")
@@ -91,7 +91,7 @@ jobs:
           s=re.sub(r"                if \(widget\.item\.myRole != 'عضو'\) \.\.\.\[.*?                \],\n","",s,count=1,flags=re.S)
           rep("Positioned(bottom: -4, right: 8,","Positioned(bottom: 4, right: 14,")
           rep("GestureDetector(onTap: () => setState(() => m.reposts++),",
-              "GestureDetector(behavior: HitTestBehavior.opaque, onTap: () { buzz(true); setState(() => m.reposts++); forwardMessage(m); },")
+              "GestureDetector(behavior: HitTestBehavior.opaque, onTap: () { buzz(); setState(() => m.reposts++); forwardMessage(m); },")
           rep("_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),",
               "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),\n                if ((widget.item.type == ChatType.group || widget.item.type == ChatType.channel) && widget.item.myRole != 'عضو') ...[\n                  _attachOption(Icons.poll_outlined, 'استطلاع رأي', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء استطلاع رأي'); }),\n                  _attachOption(Icons.quiz_outlined, 'اختبار', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء اختبار'); }),\n                  _attachOption(Icons.help_outline_rounded, 'سؤال', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء سؤال'); }),\n                ],")
           rep("ghostButton(context, 'التأكيد عبر تيليجرام', () => register('تيليجرام')),",
@@ -100,7 +100,7 @@ jobs:
           rep("var list = chats.where((c) => c.type != ChatType.channel && c.name.contains(query)).toList();",
               "final showLocked = chatPin.isNotEmpty && query == chatPin;\n    var list = chats.where((c) => c.type != ChatType.channel && (showLocked ? c.locked : !c.locked && c.name.contains(query)) && (filter == 3 ? c.archived : !c.archived) && (filter != 2 || c.type == ChatType.group) && (filter != 1 || c.type == ChatType.direct)).toList();")
           options='''  void chatOptions(ChatItem c) {
-              buzz(); final direct=c.type==ChatType.direct;
+              final direct=c.type==ChatType.direct;
               sheet(Column(mainAxisSize: MainAxisSize.min, children: [
                 const SizedBox(height: 12),
                 Text(c.name, style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.fg)),
@@ -148,14 +148,14 @@ jobs:
           '''
           s=re.sub(r"  void chatOptions\(ChatItem c\) \{.*?\n  \}\n\n  @override",options+"\n  @override",s,count=1,flags=re.S)
           rep("void openChat(ChatItem c) => Navigator.of(context)\n      .push(MaterialPageRoute(builder: (_) => ChatScreen(item: c)))\n      .then((_) => setState(() {}));",
-              "void openChat(ChatItem c) async { buzz(); if (c.locked) { final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted || ok != true) return; } Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(item: c))).then((_) { setState(() {}); loadChats(); }); }")
+              "void openChat(ChatItem c) async { if (c.locked) { final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted || ok != true) return; } Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(item: c))).then((_) { setState(() {}); loadChats(); }); }")
           rep("setState(() => appLock = false);","Navigator.of(context).push(MaterialPageRoute(builder: (_) => LockScreen(type: lockType))).then((_) => setState(() => appLock = false));")
           rep("              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),",
               "              _tile(Icons.lock_outline_rounded, 'رقم قفل المحادثات', sub: chatPin.isEmpty ? 'غير معيّن، اضغط لتعيينه' : 'معيّن، اكتبه في البحث لتظهر المحادثات المقفلة', onTap: () { buzz(); final ctrl = TextEditingController(); showDialog(context: context, builder: (_) => AlertDialog(title: const Text('رقم قفل المحادثات'), content: TextField(controller: ctrl, keyboardType: TextInputType.number, maxLength: 4, obscureText: true, decoration: const InputDecoration(hintText: '4 أرقام')), actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')), TextButton(onPressed: () { if (ctrl.text.length == 4) { setState(() => chatPin = ctrl.text); buzz(true); toast(context, 'تم تعيين الرقم'); } Navigator.pop(context); }, child: const Text('حفظ'))])); }),\n              _tile(Icons.language_outlined, 'اللغة', sub: langName, onTap: _languagePicker),")
           rep("  void press(String d) {\n    setState(() => pin += d);\n    if (pin.length >= 4) {\n      toast(context, 'تم فتح القفل');\n      Navigator.pop(context);\n    }\n  }",
-              "  void press(String d) {\n    if (widget.type == 'نقش' && pin.contains(d)) return;\n    buzz();\n    setState(() => pin += d);\n    if (pin.length >= 4) {\n      if (chatPin.isEmpty || pin == chatPin) { buzz(true); toast(context, 'تم فتح القفل'); Navigator.pop(context, true); }\n      else { buzz(true); toast(context, 'الرقم غير صحيح'); setState(() => pin = ''); }\n    }\n  }")
+              "  void press(String d) {\n    if (widget.type == 'نقش' && pin.contains(d)) return;\n    setState(() => pin += d);\n    if (pin.length >= 4) {\n      if (chatPin.isEmpty || pin == chatPin) { buzz(true); toast(context, 'تم فتح القفل'); Navigator.pop(context, true); }\n      else { buzz(true); toast(context, 'الرقم غير صحيح'); setState(() => pin = ''); }\n    }\n  }")
           rep("            child: Column(children: [\n              const SizedBox(height: 50),",
-              "            child: Column(children: [\n              Align(alignment: AlignmentDirectional.centerStart, child: IconButton(icon: Icon(Icons.arrow_back_rounded, color: context.fg), onPressed: () { buzz(); Navigator.pop(context, false); })),\n              const SizedBox(height: 20),")
+              "            child: Column(children: [\n              Align(alignment: AlignmentDirectional.centerStart, child: IconButton(icon: Icon(Icons.arrow_back_rounded, color: context.fg), onPressed: () { Navigator.pop(context, false); })),\n              const SizedBox(height: 20),")
           old_pat="""              if (widget.type == 'نقش')
                 Wrap(
                   spacing: 34, runSpacing: 34,
@@ -186,7 +186,6 @@ jobs:
                 )"""
           rep(old_pat,new_pat)
           rep("  String pin = '';","  String pin = '';\n  void _patternHit(Offset pos) {\n    final col=(pos.dx/80).floor(); final row=(pos.dy/80).floor();\n    if (col<0||col>2||row<0||row>2) return;\n    if ((pos-Offset(col*80+40,row*80+40)).distance>32) return;\n    press('${row*3+col}');\n  }")
-          rep("onTap: send,","onTap: () { buzz(true); send(); },")
           rep("  final String fullNumber, channel, myName, myUsername;","  final String fullNumber, channel, myName, myUsername, myPassword;")
           rep("      required this.myName, required this.myUsername, this.isReset = false});",
               "      required this.myName, required this.myUsername, this.myPassword = '', this.isReset = false});")
@@ -230,8 +229,8 @@ jobs:
             }
           """,s,count=1,flags=re.S)
           rep("  final List<ChatItem> chats = [","  final List<ChatItem> chats = [\n    ChatItem('Lumen AI', 'أهلًا، أنا لومين مساعدك الذكي', 'الآن', ChatType.direct, online: true, verified: true),")
-          rep("void openChat(ChatItem c) async { buzz();",
-              "void openChat(ChatItem c) async { buzz(); if (c.name == 'Lumen AI') { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LumenScreen())); return; }")
+          rep("void openChat(ChatItem c) async {",
+              "void openChat(ChatItem c) async { if (c.name == 'Lumen AI') { Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LumenScreen())); return; }")
           lumen='''
           class LumenScreen extends StatefulWidget {
             const LumenScreen({super.key});
@@ -243,7 +242,6 @@ jobs:
             bool typing=false;
             Future<void> send() async {
               final text=ctrl.text.trim(); if(text.isEmpty||typing)return;
-              buzz(true);
               final history=msgs.map((m)=>{'role':m.mine?'user':'assistant','content':m.text}).toList();
               setState((){msgs.add(Msg(text,true,'الآن'));ctrl.clear();typing=true;});
               final reply=await askLumen(text,history);
@@ -300,7 +298,13 @@ jobs:
                               }
                               if (boxes.every((b) => b.text.isNotEmpty)) verify();
                             },""")
-          s=s.replace("verified: true,","verified: false,")
+          # علامة التوثيق جنب الاسم بس، مش على الصورة
+          s=s.replace("                            Positioned(bottom: 2, left: 2,\n                                child: verifiedBadge(owner: c.owner, size: 20)),\n","")
+          s=s.replace("                  Positioned(bottom: -2, left: -2, child: verifiedBadge(size: 16)),\n","")
+          print('badge off photo ok')
+          # الهزات في أماكنها بس
+          s=s.replace("onLongPress: () =>","onLongPress: () { buzz();")
+          print('buzz places ok')
           # تحقق واتساب من جدول أكواد واتساب نفسه
           s=s.replace(
             "try{\n                final c=HttpClient();final r=await c.postUrl(Uri.parse('$sbUrl/functions/v1/telegram-login'));",
@@ -369,9 +373,10 @@ jobs:
           {"project_info":{"project_number":"000000000000","project_id":"shadow-chat-placeholder","storage_bucket":"shadow-chat-placeholder.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"com.shadowchat.app"}},"oauth_client":[],"api_key":[{"current_key":"placeholder"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}
           JSON
           python3 - <<'PY'
+          import re
           p='scaffold/android/settings.gradle.kts'; s=open(p,encoding='utf-8').read()
           if 'google-services' not in s:
-              s=s.replace('id("com.android.application")','id("com.android.application")\n    id("com.google.gms.google-services") version "4.4.2" apply false',1)
+              s=re.sub(r'(id\("org\.jetbrains\.kotlin\.android"\)[^\n]*\n)',r'\1    id("com.google.gms.google-services") version "4.4.2" apply false\n',s,count=1)
           open(p,'w',encoding='utf-8').write(s)
           p='scaffold/android/app/build.gradle.kts'; s=open(p,encoding='utf-8').read()
           if 'google-services' not in s:
