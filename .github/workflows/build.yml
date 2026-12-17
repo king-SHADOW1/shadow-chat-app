@@ -93,7 +93,7 @@ jobs:
           rep("GestureDetector(onTap: () => setState(() => m.reposts++),",
               "GestureDetector(behavior: HitTestBehavior.opaque, onTap: () { buzz(true); setState(() => m.reposts++); forwardMessage(m); },")
           rep("_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),",
-              "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),\n                if (widget.item.type != ChatType.group || widget.item.myRole != 'عضو') ...[\n                  _attachOption(Icons.poll_outlined, 'استطلاع رأي', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء استطلاع رأي'); }),\n                  _attachOption(Icons.quiz_outlined, 'اختبار', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء اختبار'); }),\n                  _attachOption(Icons.help_outline_rounded, 'سؤال', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء سؤال'); }),\n                ],")
+              "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),\n                if ((widget.item.type == ChatType.group || widget.item.type == ChatType.channel) && widget.item.myRole != 'عضو') ...[\n                  _attachOption(Icons.poll_outlined, 'استطلاع رأي', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء استطلاع رأي'); }),\n                  _attachOption(Icons.quiz_outlined, 'اختبار', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء اختبار'); }),\n                  _attachOption(Icons.help_outline_rounded, 'سؤال', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء سؤال'); }),\n                ],")
           rep("ghostButton(context, 'التأكيد عبر تيليجرام', () => register('تيليجرام')),",
               "ghostButton(context, 'التأكيد عبر تيليجرام', () { openTelegramBot(); register('تيليجرام'); }),\n                        const SizedBox(height: 10),\n                        Text('بالضغط على إرسال الرمز فأنت توافق على شروط الاستخدام وسياسة الخصوصية', textAlign: TextAlign.center, style: TextStyle(color: context.sub, fontSize: 12)),")
           rep("final filters = ['الكل', 'محادثات', 'مجموعات'];","final filters = ['الكل', 'محادثات', 'مجموعات', 'المؤرشفة'];")
@@ -307,6 +307,36 @@ jobs:
               "                          roundAvatar(context, size: c.type == ChatType.direct && !c.ai ? 80 : 72,")
           for o,n in {'هتلاقيها':'ستجدها','عشان':'لأجل','دوس':'اضغط','الرسايل':'الرسائل','مش هيوصلك':'لن يصلك','هتوصلك':'ستصلك','اتأكد':'تأكد','مفيش':'لا يوجد','كده':'هكذا','دلوقتي':'الآن','عايز':'تريد','غلط':'غير صحيح','حذف الدردشة':'حذف المحادثة','تم حذف الدردشة':'تم حذف المحادثة'}.items():
               s=s.replace(o,n)
+          # ===== التصليحات الجديدة =====
+          s=s.replace("final canWrite = c.type != ChatType.channel && c.joined && !c.blocked && !(c.adminsOnly && c.myRole == 'عضو');",
+                      "final canWrite = (c.type != ChatType.channel || c.myRole != 'عضو' || c.owner) && c.joined && !c.blocked && !(c.adminsOnly && c.myRole == 'عضو');")
+          s=re.sub(r"final stories = <Story>\[.*?\];","final stories = <Story>[Story('حالتي', [], mine: true)];",s,count=1,flags=re.S)
+          s=s.replace("memberList ?? [('أنت', 'مشرف'), ('محمود', 'المالك'), ('سارة', 'مشرف'), ('أحمد', 'عضو'), ('نور', 'عضو')]","memberList ?? [('أنت', 'المالك')]")
+          s=re.sub(r"  void summarize\(\) \{.*?\n  \}\n","""  void summarize() {
+    final missed = messages.where((m) => !m.mine && !m.system).toList();
+    setState(() => messages.add(Msg(missed.isEmpty ? 'ملخص ما فاتك: مفيش حاجة فاتتك' : 'ملخص ما فاتك:\\n' + missed.map((m) => '- ' + m.text).join('\\n'), false, 'الآن')));
+  }
+""",s,count=1,flags=re.S)
+          s=s.replace("textAlign: TextAlign.center, maxLength: 1,","textAlign: TextAlign.center,")
+          s=s.replace("""                            onChanged: (v) {
+                              if (v.isNotEmpty && i < 5) nodes[i + 1].requestFocus();
+                              if (v.isEmpty && i > 0) nodes[i - 1].requestFocus();
+                              if (boxes.every((b) => b.text.isNotEmpty)) verify();
+                            },""","""                            onChanged: (v) {
+                              final digits = v.replaceAll(RegExp(r'[^0-9]'), '');
+                              if (digits.length > 1) {
+                                for (int j = 0; j < 6; j++) { boxes[j].text = j < digits.length ? digits[j] : ''; }
+                                nodes[digits.length.clamp(0, 5)].requestFocus();
+                              } else {
+                                boxes[i].text = digits;
+                                boxes[i].selection = TextSelection.collapsed(offset: digits.length);
+                                if (digits.isNotEmpty && i < 5) nodes[i + 1].requestFocus();
+                                if (digits.isEmpty && i > 0) { boxes[i - 1].clear(); nodes[i - 1].requestFocus(); }
+                              }
+                              if (boxes.every((b) => b.text.isNotEmpty)) verify();
+                            },""")
+          s=s.replace("verified: true,","verified: false,")
+          print('final fixes ok')
           open(p,'w',encoding='utf-8').write(s)
           print('batch ok ai:','askLumen(text' in s,'groups:','group_messages' in s,'stories:',"sbPost('stories'" in s,'push:','registerPush()' in s,'options:','_patternHit' in s)
           PY
@@ -331,7 +361,7 @@ jobs:
           cat > scaffold/android/app/src/main/res/drawable/launch_background.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-              <item><shape android:shape="rectangle"><solid android:color="#0A1420" /></shape></item>
+              <item><shape android:shape="rectangle"><solid android:color="#0B1220" /></shape></item>
           </layer-list>
           EOF
           sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick
@@ -349,4 +379,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: shadow-chat-apk
-          path: scaffold/build/app/outputs/flutter-apk/app-release.apk
+          path: scaffold/build/app/outputs/flutter-apk/app-release.apk  
