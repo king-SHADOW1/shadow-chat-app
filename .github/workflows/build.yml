@@ -98,7 +98,6 @@ jobs:
           rep("bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;",
               "bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;\n  bool archived=false, locked=false;\n  String phone='';\n  int groupId=0;")
           rep("class Msg {\n  int reposts = 0;","class Msg {\n  int reposts = 0;\n  int id = 0;")
-          s=re.sub(r"                if \(widget\.item\.myRole != 'عضو'\) \.\.\.\[.*?                \],\n","",s,count=1,flags=re.S)
           rep("Positioned(bottom: -4, right: 8,","Positioned(bottom: 4, right: 14,")
           rep("GestureDetector(onTap: () => setState(() => m.reposts++),",
               "GestureDetector(behavior: HitTestBehavior.opaque, onTap: () { buzz(); setState(() => m.reposts++); forwardMessage(m); },")
@@ -326,6 +325,15 @@ jobs:
           print('final fixes ok')
           open(p,'w',encoding='utf-8').write(s)
           PY
+      - name: Show code around error
+        run: |
+          python3 - <<'PY'
+          lines=open('scaffold/lib/main.dart',encoding='utf-8').read().splitlines()
+          print('total lines:',len(lines))
+          for i in range(2959,min(3030,len(lines))):
+              print(i+1,lines[i])
+          PY
+          cd scaffold && flutter analyze lib/main.dart || true
       - name: App icon
         run: |
           pip install --quiet pillow
