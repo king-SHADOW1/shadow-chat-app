@@ -40,13 +40,31 @@ jobs:
               s = s.replace(old, new, 1)
 
           rep("import 'dart:async';",
-              "import 'dart:async';\nimport 'dart:convert';\nimport 'dart:io';\nimport 'package:url_launcher/url_launcher.dart';")
+              "import 'dart:async';\nimport 'dart:convert';\nimport 'dart:io';\nimport 'dart:math';\nimport 'package:url_launcher/url_launcher.dart';")
 
           rep("final appRefresh = ValueNotifier<int>(0);",
               "final appRefresh = ValueNotifier<int>(0);\n"
               "String chatPin = '';\n"
               "const telegramBot = 'ShadowChatLoginBot';\n"
               "Future<void> openTelegramBot() async { final url = Uri.parse('https://t.me/$telegramBot?start=login'); await launchUrl(url, mode: LaunchMode.externalApplication); }\n"
+              "Future<void> sendWhatsAppCode(String fullNumber) async {\n"
+              "  final code = (100000 + Random().nextInt(900000)).toString();\n"
+              "  final digits = fullNumber.replaceAll(RegExp(r'[^0-9]'), '');\n"
+              "  try {\n"
+              "    final client = HttpClient();\n"
+              "    Future<void> post(String table, Map<String, dynamic> data) async {\n"
+              "      final req = await client.postUrl(Uri.parse('https://gjxdqljudgptkxxqjzes.supabase.co/rest/v1/$table'));\n"
+              "      req.headers.contentType = ContentType.json;\n"
+              "      req.headers.set('apikey', 'sb_publishable_yL9gisXTgC7i7Zxv_lrt-Q_WX2DvKMi');\n"
+              "      req.headers.set('Authorization', 'Bearer sb_publishable_yL9gisXTgC7i7Zxv_lrt-Q_WX2DvKMi');\n"
+              "      req.write(jsonEncode(data));\n"
+              "      await (await req.close()).drain();\n"
+              "    }\n"
+              "    await post('login_codes', {'phone': fullNumber, 'code': code});\n"
+              "    await post('whatsapp_queue', {'phone': digits, 'message': 'رمز تأكيد Shadow Chat هو: $code'});\n"
+              "    client.close();\n"
+              "  } catch (e) {}\n"
+              "}\n"
               "void buzz([bool strong = false]) { if (strong) { HapticFeedback.heavyImpact(); } else { HapticFeedback.mediumImpact(); } }")
 
           rep("bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;",
@@ -167,6 +185,7 @@ jobs:
               "    }\n"
               "  }",
               "  void press(String d) {\n"
+              "    if (widget.type == 'نقش' && pin.contains(d)) return;\n"
               "    buzz();\n"
               "    setState(() => pin += d);\n"
               "    if (pin.length >= 4) {\n"
@@ -210,6 +229,91 @@ jobs:
               "      return toast(context, 'لا يوجد اتصال بالخادم، تأكد من الإنترنت');\n"
               "    }")
 
+          rep("  void initState() {\n"
+              "    super.initState();\n"
+              "    timer = Timer.periodic",
+              "  void initState() {\n"
+              "    super.initState();\n"
+              "    if (widget.channel == 'واتساب') sendWhatsAppCode(widget.fullNumber);\n"
+              "    timer = Timer.periodic")
+
+          s = s.replace("toast(context, 'أُعيد إرسال الرمز');",
+                        "if (widget.channel == 'واتساب') sendWhatsAppCode(widget.fullNumber); toast(context, 'أُعيد إرسال الرمز');")
+
+          # المشرف يحذف رسايل أي حد
+          rep("            if (m.mine)\n"
+              "              _optionTile(Icons.delete_forever_outlined, 'حذف عند الكل',",
+              "            if (m.mine || widget.item.myRole != 'عضو')\n"
+              "              _optionTile(Icons.delete_forever_outlined, 'حذف عند الكل',")
+
+          # البانر للأشخاص بس، البوت والجروبات والقنوات من غير بانر
+          rep("                      if (c.type == ChatType.direct)\n"
+              "                        Container(\n"
+              "                          height: 130, width: double.infinity,",
+              "                      if (c.type == ChatType.direct && !c.ai)\n"
+              "                        Container(\n"
+              "                          height: 130, width: double.infinity,")
+          rep("                        bottom: c.type == ChatType.direct ? -40 : -64,",
+              "                        bottom: c.type == ChatType.direct && !c.ai ? -40 : -64,")
+          rep("                          roundAvatar(context, size: c.type == ChatType.direct ? 80 : 72,",
+              "                          roundAvatar(context, size: c.type == ChatType.direct && !c.ai ? 80 : 72,")
+
+          # نقش القفل: شبكة 3 في 3 مظبوطة وبيتنقش بالسحب
+          old_pattern = """              if (widget.type == 'نقش')
+                Wrap(
+                  spacing: 34, runSpacing: 34,
+                  children: [
+                    for (int i = 0; i < 9; i++)
+                      GestureDetector(
+                        onTap: () => press('$i'),
+                        child: Container(
+                          width: 16, height: 16,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: pin.contains('$i') ? primary : context.sub,
+                          ),
+                        ),
+                      ),
+                  ],
+                )"""
+          new_pattern = """              if (widget.type == 'نقش')
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onPanDown: (d) => _patternHit(d.localPosition),
+                  onPanUpdate: (d) => _patternHit(d.localPosition),
+                  child: SizedBox(
+                    width: 240, height: 240,
+                    child: GridView.count(
+                      crossAxisCount: 3,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        for (int i = 0; i < 9; i++)
+                          Center(
+                            child: Container(
+                              width: pin.contains('$i') ? 22 : 16,
+                              height: pin.contains('$i') ? 22 : 16,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: pin.contains('$i') ? primary : context.sub,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                )"""
+          rep(old_pattern, new_pattern)
+          rep("  String pin = '';",
+              "  String pin = '';\n"
+              "  void _patternHit(Offset pos) {\n"
+              "    final col = (pos.dx / 80).floor();\n"
+              "    final row = (pos.dy / 80).floor();\n"
+              "    if (col < 0 || col > 2 || row < 0 || row > 2) return;\n"
+              "    final center = Offset(col * 80 + 40, row * 80 + 40);\n"
+              "    if ((pos - center).distance > 32) return;\n"
+              "    press('${row * 3 + col}');\n"
+              "  }")
+
           fusha = {
             'هتلاقيها': 'ستجدها', 'عشان': 'لأجل', 'دوس': 'اضغط',
             'الرسايل': 'الرسائل', 'مش هيوصلك': 'لن يصلك', 'هتوصلك': 'ستصلك',
@@ -221,7 +325,10 @@ jobs:
               s = s.replace(old, new)
 
           open(p, 'w', encoding='utf-8').write(s)
-          print('edits applied, telegram open:', 'openTelegramBot(); register' in s)
+          print('edits applied, whatsapp:', 'sendWhatsAppCode(widget.fullNumber)' in s,
+                'admin delete:', "widget.item.myRole != 'عضو')" in s,
+                'pattern:', '_patternHit' in s,
+                'banner:', '!c.ai' in s)
           PY
 
       - name: Set app name, icon and splash color
