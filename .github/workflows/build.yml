@@ -145,7 +145,7 @@ jobs:
               "  await sbPost('login_codes', {'phone': fullNumber, 'code': code});\n"
               "  await sbPost('whatsapp_queue', {'phone': digits, 'message': 'رمز تأكيد Shadow Chat هو: $code'});\n"
               "}\n"
-              "Future<String> callAi(String prompt) async {\n"
+              "Future<String> callAi(String prompt, [List<Map<String, dynamic>> history = const []]) async {\n"
               "  try {\n"
               "    final client = HttpClient();\n"
               "    client.connectionTimeout = const Duration(seconds: 30);\n"
@@ -153,7 +153,7 @@ jobs:
               "    req.headers.contentType = ContentType.json;\n"
               "    req.headers.set('apikey', sbKey);\n"
               "    req.headers.set('Authorization', 'Bearer $sbKey');\n"
-              "    req.write(jsonEncode({'message': prompt, 'prompt': prompt, 'text': prompt}));\n"
+              "    req.write(jsonEncode({'message': prompt, 'history': history}));\n"
               "    final res = await req.close();\n"
               "    final body = await res.transform(utf8.decoder).join();\n"
               "    client.close();\n"
@@ -189,7 +189,7 @@ jobs:
               "GestureDetector(behavior: HitTestBehavior.opaque, onTap: () { buzz(true); setState(() => m.reposts++); forwardMessage(m); },")
 
           rep("_attachOption(Icons.camera_alt_outlined, 'كاميرا', () => _editAndSend('صورة')),",
-              "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () async { Navigator.pop(context); final x = await ImagePicker().pickImage(source: ImageSource.camera); if (x == null) return; final url = await uploadMedia(x.path); if (url == null || !mounted) return; setState(() => messages.add(Msg(url, true, 'الآن'))); if (widget.item.phone.isNotEmpty) { await sbPost('messages', {'sender_phone': myPhone, 'receiver_phone': widget.item.phone, 'body': url}); loadMessages(); } }),\n"
+              "_attachOption(Icons.camera_alt_outlined, 'كاميرا', () async { Navigator.pop(context); final x = await ImagePicker().pickImage(source: ImageSource.camera); if (x == null) return; final url = await uploadMedia(x.path); if (url == null || !mounted) return; setState(() => messages.add(Msg(url, true, 'الآن'))); if (widget.item.phone.isNotEmpty) { await sbPost('messages', {'sender_phone': myPhone, 'receiver_phone': widget.item.phone, 'body': url}); loadMessages(); } else if (widget.item.groupId != 0) { await sbPost('group_messages', {'group_id': widget.item.groupId, 'sender': myPhone, 'text': url}); } }),\n"
               "                if (widget.item.type == ChatType.group && widget.item.myRole != 'عضو') ...[\n"
               "                  _attachOption(Icons.poll_outlined, 'استطلاع رأي', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء استطلاع رأي'); }),\n"
               "                  _attachOption(Icons.quiz_outlined, 'اختبار', () { buzz(); Navigator.pop(context); toast(context, 'إنشاء اختبار'); }),\n"
@@ -206,7 +206,7 @@ jobs:
 
           rep("var list = chats.where((c) => c.type != ChatType.channel && c.name.contains(query)).toList();",
               "final showLocked = chatPin.isNotEmpty && query == chatPin;\n"
-              "    var list = chats.where((c) => c.type != ChatType.channel && (showLocked ? c.locked : !c.locked && c.name.contains(query)) && (filter == 3 ? c.archived : !c.archived)).toList();")
+              "    var list = chats.where((c) => c.type != ChatType.channel && (showLocked ? c.locked : !c.locked && c.name.contains(query)) && (filter == 3 ? c.archived : !c.archived) && (filter != 2 || c.type == ChatType.group) && (filter != 1 || c.type == ChatType.direct)).toList();")
 
           new_options = '''  void saveSetting(ChatItem c) {
               sbPost('chat_settings?on_conflict=phone,chat_key', {'phone': myPhone, 'chat_key': c.phone.isNotEmpty ? c.phone : c.name, 'muted': c.muted, 'pinned': c.pinned, 'blocked': c.blocked, 'archived': c.archived});
@@ -262,7 +262,7 @@ jobs:
                   ListTile(
                     leading: modernIcon(c.joined ? Icons.exit_to_app_rounded : Icons.group_add_outlined, size: 36, color: c.joined ? Colors.redAccent : primary),
                     title: Text(c.type == ChatType.channel ? (c.joined ? 'إلغاء الاشتراك' : 'اشتراك') : (c.joined ? 'مغادرة المجموعة' : 'انضمام إلى المجموعة'), style: TextStyle(color: c.joined ? Colors.redAccent : context.fg)),
-                    onTap: () { buzz(); setState(() { c.joined = !c.joined; if (c.type == ChatType.group) c.leftGroup = !c.joined; }); Navigator.pop(context); toast(context, c.joined ? 'تم الانضمام' : 'غادرت، المحادثة موجودة والرسائل الجديدة لن تصلك'); },
+                    onTap: () async { buzz(); final joining = !c.joined; setState(() { c.joined = joining; if (c.type == ChatType.group) c.leftGroup = !joining; }); Navigator.pop(context); if (c.groupId != 0) { if (joining) { await sbPost('group_members', {'group_id': c.groupId, 'phone': myPhone, 'role': 'عضو'}); } else { await sbDelete('group_members?group_id=eq.${c.groupId}&phone=eq.${myPhone.replaceAll('+', '%2B')}'); } } if (mounted) toast(context, joining ? 'تم الانضمام' : 'غادرت، المحادثة موجودة والرسائل الجديدة لن تصلك'); },
                   ),
                 ListTile(
                   leading: modernIcon(Icons.delete_outline_rounded, size: 36, color: Colors.redAccent),
@@ -506,11 +506,14 @@ jobs:
               "      replyingTo = null;\n    });\n"
               "    if (widget.item.phone.isNotEmpty) {\n"
               "      sbPost('messages', {'sender_phone': myPhone, 'receiver_phone': widget.item.phone, 'body': text}).then((_) => loadMessages());\n"
+              "    } else if (widget.item.groupId != 0) {\n"
+              "      sbPost('group_messages', {'group_id': widget.item.groupId, 'sender': myPhone, 'text': text});\n"
               "    }")
 
           s2 = re.sub(r"    if \(widget\.item\.ai\) \{\n      Timer\(const Duration\(milliseconds: 900\).*?\n    \}\n  \}\n",
                       "    if (widget.item.ai) {\n"
-                      "      callAi(text).then((reply) {\n"
+                      "      final history = messages.map((m) => {'role': m.mine ? 'user' : 'assistant', 'content': m.text}).toList();\n"
+                      "      callAi(text, history).then((reply) {\n"
                       "        if (!mounted) return;\n"
                       "        setState(() => messages.add(Msg(reply, false, 'الآن')));\n"
                       "      });\n"
@@ -601,6 +604,8 @@ jobs:
               "    if (widget.item.phone.isNotEmpty) {\n"
               "      await sbPost('messages', {'sender_phone': myPhone, 'receiver_phone': widget.item.phone, 'body': url});\n"
               "      loadMessages();\n"
+              "    } else if (widget.item.groupId != 0) {\n"
+              "      await sbPost('group_messages', {'group_id': widget.item.groupId, 'sender': myPhone, 'text': url});\n"
               "    }\n"
               "  }\n"
               "\n"
@@ -683,6 +688,60 @@ jobs:
               "    press('${row * 3 + col}');\n"
               "  }")
 
+          # ===== تعديلات الملف اللي منجحش =====
+          s = s.replace("final canWrite = c.type != ChatType.channel && c.joined && !c.blocked && !(c.adminsOnly && c.myRole == 'عضو');",
+                        "final canWrite = (c.type != ChatType.channel || c.myRole != 'عضو' || c.owner) && c.joined && !c.blocked && !(c.adminsOnly && c.myRole == 'عضو');")
+          s = re.sub(r"final stories = <Story>\[.*?\];", "final stories = <Story>[Story('حالتي', [], mine: true)];", s, count=1, flags=re.S)
+          s = s.replace("memberList ?? [('أنت', 'مشرف'), ('محمود', 'المالك'), ('سارة', 'مشرف'), ('أحمد', 'عضو'), ('نور', 'عضو')]",
+                        "memberList ?? [('أنت', 'المالك')]")
+          s = s.replace("textAlign: TextAlign.center, maxLength: 1,", "textAlign: TextAlign.center,")
+          s = s.replace("""                            onChanged: (v) {
+                              if (v.isNotEmpty && i < 5) nodes[i + 1].requestFocus();
+                              if (v.isEmpty && i > 0) nodes[i - 1].requestFocus();
+                              if (boxes.every((b) => b.text.isNotEmpty)) verify();
+                            },""",
+                        """                            onChanged: (v) {
+                              final digits = v.replaceAll(RegExp(r'[^0-9]'), '');
+                              if (digits.length > 1) {
+                                for (int j = 0; j < 6; j++) { boxes[j].text = j < digits.length ? digits[j] : ''; }
+                                nodes[digits.length.clamp(0, 5)].requestFocus();
+                              } else {
+                                boxes[i].text = digits;
+                                boxes[i].selection = TextSelection.collapsed(offset: digits.length);
+                                if (digits.isNotEmpty && i < 5) nodes[i + 1].requestFocus();
+                                if (digits.isEmpty && i > 0) { boxes[i - 1].clear(); nodes[i - 1].requestFocus(); }
+                              }
+                              if (boxes.every((b) => b.text.isNotEmpty)) verify();
+                            },""")
+          s = s.replace("onLongPress: () => messageOptions(m),", "onLongPress: () { buzz(); messageOptions(m); },")
+          print('old file edits ok')
+
+          # ===== إصلاح التسجيل: زرار إلغاء وزرار إرسال =====
+          rep("                      const Spacer(),\n                      const RecordingWave(),",
+              "                      const Spacer(),\n"
+              "                      const RecordingWave(),\n"
+              "                      const SizedBox(width: 14),\n"
+              "                      GestureDetector(\n"
+              "                        behavior: HitTestBehavior.opaque,\n"
+              "                        onTap: () { buzz(true); stopRecording(false); toast(context, 'أُلغي التسجيل'); },\n"
+              "                        child: Icon(Icons.delete_outline_rounded, color: Colors.redAccent, size: 26),\n"
+              "                      ),\n"
+              "                      const SizedBox(width: 14),\n"
+              "                      GestureDetector(\n"
+              "                        behavior: HitTestBehavior.opaque,\n"
+              "                        onTap: () { buzz(true); stopRecording(true); },\n"
+              "                        child: Container(\n"
+              "                          width: 44, height: 44,\n"
+              "                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), gradient: LinearGradient(colors: [primary, accentSoft])),\n"
+              "                          child: Icon(Icons.send_rounded, color: Colors.white, size: 22),\n"
+              "                        ),\n"
+              "                      ),")
+          rep("                        onLongPressStart: (_) => startRecording(),\n"
+              "                        onLongPressEnd: (_) => stopRecording(true),\n"
+              "                        onTap: () => toast(context, 'اضغط مطولًا للتسجيل'),",
+              "                        onTap: () { buzz(); startRecording(); },")
+          print('recording fix ok')
+
           fusha = {
             'هتلاقيها': 'ستجدها', 'عشان': 'لأجل', 'دوس': 'اضغط',
             'الرسايل': 'الرسائل', 'مش هيوصلك': 'لن يصلك', 'هتوصلك': 'ستصلك',
@@ -695,6 +754,11 @@ jobs:
 
           checks = {
             'demo chats removed': "ChatItem('سارة'" not in s and "ChatItem('محمود'" not in s,
+            'demo stories removed': "Story('سارة'" not in s,
+            'demo members removed': "('محمود', 'المالك')" not in s,
+            'channel admin write': 'c.myRole !=' in s and 'canWrite = (c.type' in s,
+            'otp paste': 'digits.length > 1' in s,
+            'recording buttons': 'stopRecording(false)' in s and 'stopRecording(true)' in s,
             'loadChats': 'loadChats' in s,
             'ai connected': 'functions/v1/lumen-ai' in s and 'عند ربط النموذج الحقيقي' not in s,
             'session splash': 'myPhone.isEmpty ? const AuthScreen()' in s,
@@ -724,7 +788,6 @@ jobs:
           if 'INTERNET' not in s:
               s=s.replace('<application','<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <uses-permission android:name="android.permission.CAMERA"/>\n    <application',1)
           open(p,'w',encoding='utf-8').write(s)
-          g='scaffold/android/app/src/main/AndroidManifest.xml'
           g='scaffold/android/app/build.gradle.kts'; t=open(g,encoding='utf-8').read()
           t=t.replace('applicationId = "com.shadowchat.shadow_chat"','applicationId = "com.shadowchat.app"')
           open(g,'w',encoding='utf-8').write(t)
