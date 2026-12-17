@@ -22,9 +22,9 @@ jobs:
       - name: Copy app code
         run: cp -r lib/. scaffold/lib/
 
-      - name: Add url_launcher
+      - name: Add packages
         working-directory: scaffold
-        run: flutter pub add url_launcher
+        run: flutter pub add url_launcher crypto
 
       - name: Apply Shadow Chat edits
         run: |
@@ -40,36 +40,61 @@ jobs:
               s = s.replace(old, new, 1)
 
           rep("import 'dart:async';",
-              "import 'dart:async';\nimport 'dart:convert';\nimport 'dart:io';\nimport 'dart:math';\nimport 'package:url_launcher/url_launcher.dart';")
+              "import 'dart:async';\nimport 'dart:convert';\nimport 'dart:io';\nimport 'dart:math';\nimport 'package:crypto/crypto.dart';\nimport 'package:url_launcher/url_launcher.dart';")
 
           rep("final appRefresh = ValueNotifier<int>(0);",
               "final appRefresh = ValueNotifier<int>(0);\n"
               "String chatPin = '';\n"
+              "String myPhone = '';\n"
+              "const sbUrl = 'https://gjxdqljudgptkxxqjzes.supabase.co';\n"
+              "const sbKey = 'sb_publishable_yL9gisXTgC7i7Zxv_lrt-Q_WX2DvKMi';\n"
+              "String hashPass(String phone, String pass) => sha256.convert(utf8.encode('$phone:$pass')).toString();\n"
+              "String fmtTime(String iso) { try { final d = DateTime.parse(iso).toLocal(); return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}'; } catch (e) { return ''; } }\n"
+              "Future<List<dynamic>> sbGet(String path) async {\n"
+              "  try {\n"
+              "    final client = HttpClient();\n"
+              "    final req = await client.getUrl(Uri.parse('$sbUrl/rest/v1/$path'));\n"
+              "    req.headers.set('apikey', sbKey);\n"
+              "    req.headers.set('Authorization', 'Bearer $sbKey');\n"
+              "    final res = await req.close();\n"
+              "    final body = await res.transform(utf8.decoder).join();\n"
+              "    client.close();\n"
+              "    final data = jsonDecode(body);\n"
+              "    return data is List ? data : [];\n"
+              "  } catch (e) { return []; }\n"
+              "}\n"
+              "Future<bool> sbPost(String table, Map<String, dynamic> data) async {\n"
+              "  try {\n"
+              "    final client = HttpClient();\n"
+              "    final req = await client.postUrl(Uri.parse('$sbUrl/rest/v1/$table'));\n"
+              "    req.headers.contentType = ContentType.json;\n"
+              "    req.headers.set('apikey', sbKey);\n"
+              "    req.headers.set('Authorization', 'Bearer $sbKey');\n"
+              "    req.headers.set('Prefer', 'resolution=merge-duplicates');\n"
+              "    req.write(jsonEncode(data));\n"
+              "    final res = await req.close();\n"
+              "    await res.drain();\n"
+              "    client.close();\n"
+              "    return res.statusCode < 300;\n"
+              "  } catch (e) { return false; }\n"
+              "}\n"
               "const telegramBot = 'ShadowChatLoginBot';\n"
               "Future<void> openTelegramBot() async { final url = Uri.parse('https://t.me/$telegramBot?start=login'); await launchUrl(url, mode: LaunchMode.externalApplication); }\n"
               "Future<void> sendWhatsAppCode(String fullNumber) async {\n"
               "  final code = (100000 + Random().nextInt(900000)).toString();\n"
               "  final digits = fullNumber.replaceAll(RegExp(r'[^0-9]'), '');\n"
-              "  try {\n"
-              "    final client = HttpClient();\n"
-              "    Future<void> post(String table, Map<String, dynamic> data) async {\n"
-              "      final req = await client.postUrl(Uri.parse('https://gjxdqljudgptkxxqjzes.supabase.co/rest/v1/$table'));\n"
-              "      req.headers.contentType = ContentType.json;\n"
-              "      req.headers.set('apikey', 'sb_publishable_yL9gisXTgC7i7Zxv_lrt-Q_WX2DvKMi');\n"
-              "      req.headers.set('Authorization', 'Bearer sb_publishable_yL9gisXTgC7i7Zxv_lrt-Q_WX2DvKMi');\n"
-              "      req.write(jsonEncode(data));\n"
-              "      await (await req.close()).drain();\n"
-              "    }\n"
-              "    await post('login_codes', {'phone': fullNumber, 'code': code});\n"
-              "    await post('whatsapp_queue', {'phone': digits, 'message': 'رمز تأكيد Shadow Chat هو: $code'});\n"
-              "    client.close();\n"
-              "  } catch (e) {}\n"
+              "  await sbPost('login_codes', {'phone': fullNumber, 'code': code});\n"
+              "  await sbPost('whatsapp_queue', {'phone': digits, 'message': 'رمز تأكيد Shadow Chat هو: $code'});\n"
               "}\n"
               "void buzz([bool strong = false]) { if (strong) { HapticFeedback.heavyImpact(); } else { HapticFeedback.mediumImpact(); } }")
 
           rep("bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;",
               "bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;\n"
-              "  bool archived = false, locked = false;")
+              "  bool archived = false, locked = false;\n"
+              "  String phone = '';")
+
+          rep("class Msg {\n  int reposts = 0;",
+              "class Msg {\n  int reposts = 0;\n  int id = 0;")
 
           s = re.sub(r"                if \(widget\.item\.myRole != 'عضو'\) \.\.\.\[.*?                \],\n",
                      "", s, count=1, flags=re.S)
@@ -168,7 +193,7 @@ jobs:
           rep("void openChat(ChatItem c) => Navigator.of(context)\n"
               "      .push(MaterialPageRoute(builder: (_) => ChatScreen(item: c)))\n"
               "      .then((_) => setState(() {}));",
-              "void openChat(ChatItem c) async { buzz(); if (c.locked) { final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted || ok != true) return; } Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(item: c))).then((_) => setState(() {})); }")
+              "void openChat(ChatItem c) async { buzz(); if (c.locked) { final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => const LockScreen(type: 'رقم سري'))); if (!mounted || ok != true) return; } Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(item: c))).then((_) { setState(() {}); loadChats(); }); }")
 
           rep("setState(() => appLock = false);",
               "Navigator.of(context).push(MaterialPageRoute(builder: (_) => LockScreen(type: lockType))).then((_) => setState(() => appLock = false));")
@@ -202,6 +227,14 @@ jobs:
 
           rep("onTap: send,", "onTap: () { buzz(true); send(); },")
 
+          # كلمة السر توصل لشاشة الرمز وتتخزن مشفرة
+          rep("  final String fullNumber, channel, myName, myUsername;",
+              "  final String fullNumber, channel, myName, myUsername, myPassword;")
+          rep("      required this.myName, required this.myUsername, this.isReset = false});",
+              "      required this.myName, required this.myUsername, this.myPassword = '', this.isReset = false});")
+          rep("            myName: name.text.trim(),\n            myUsername: user)));",
+              "            myName: name.text.trim(),\n            myUsername: user,\n            myPassword: password.text)));")
+
           rep("  void verify() {\n"
               "    if (boxes.map((b) => b.text).join().length < 6) return toast(context, 'الرمز ناقص');",
               "  bool checking = false;\n"
@@ -212,9 +245,9 @@ jobs:
               "    setState(() => checking = true);\n"
               "    try {\n"
               "      final client = HttpClient();\n"
-              "      final req = await client.postUrl(Uri.parse('https://gjxdqljudgptkxxqjzes.supabase.co/functions/v1/telegram-login'));\n"
+              "      final req = await client.postUrl(Uri.parse('$sbUrl/functions/v1/telegram-login'));\n"
               "      req.headers.contentType = ContentType.json;\n"
-              "      req.headers.set('apikey', 'sb_publishable_yL9gisXTgC7i7Zxv_lrt-Q_WX2DvKMi');\n"
+              "      req.headers.set('apikey', sbKey);\n"
               "      req.write(jsonEncode({'action': 'verify', 'phone': widget.fullNumber, 'code': code, 'name': widget.myName, 'username': widget.myUsername.isEmpty ? null : widget.myUsername}));\n"
               "      final res = await req.close();\n"
               "      final body = jsonDecode(await res.transform(utf8.decoder).join());\n"
@@ -223,6 +256,10 @@ jobs:
               "      setState(() => checking = false);\n"
               "      if (body['ok'] != true) return toast(context, body['error'] ?? 'الرمز غير صحيح');\n"
               "      buzz(true);\n"
+              "      myPhone = widget.fullNumber;\n"
+              "      if (!widget.isReset && widget.myPassword.isNotEmpty) {\n"
+              "        await sbPost('profiles?on_conflict=phone', {'phone': widget.fullNumber, 'name': widget.myName, 'username': widget.myUsername, 'password_hash': hashPass(widget.fullNumber, widget.myPassword)});\n"
+              "      }\n"
               "    } catch (e) {\n"
               "      if (!mounted) return;\n"
               "      setState(() => checking = false);\n"
@@ -240,13 +277,132 @@ jobs:
           s = s.replace("toast(context, 'أُعيد إرسال الرمز');",
                         "if (widget.channel == 'واتساب') sendWhatsAppCode(widget.fullNumber); toast(context, 'أُعيد إرسال الرمز');")
 
+          # الدخول: مقارنة الرقم أو اليوزر وكلمة السر بالمسجل
+          login_new = '''  Future<void> login() async {
+              final id = identifier.text.trim().replaceAll('@', '');
+              if (id.isEmpty) return toast(context, 'أدخل الرقم أو اسم المستخدم');
+              if (loginPassword.text.length < 6) return toast(context, 'كلمة السر قصيرة');
+              FocusScope.of(context).unfocus();
+              final phoneCandidate = id.startsWith('+') ? id : (RegExp(r'^[0-9]+$').hasMatch(id) ? fullPhone(dial, id) : id);
+              final rows = await sbGet('profiles?select=*&or=(phone.eq.${phoneCandidate.replaceAll('+', '%2B')},username.eq.${id.toLowerCase()})');
+              if (!mounted) return;
+              if (rows.isEmpty) return toast(context, 'لا يوجد حساب بهذا الرقم أو اسم المستخدم');
+              final row = rows.first;
+              if (row['password_hash'] != hashPass(row['phone'], loginPassword.text)) {
+                return toast(context, 'كلمة السر غير صحيحة');
+              }
+              buzz(true);
+              myPhone = row['phone'];
+              Navigator.of(context).pushAndRemoveUntil(
+                  MaterialPageRoute(
+                      builder: (_) => HomeScreen(
+                          myName: row['name'] ?? 'أنا',
+                          myUsername: row['username'] ?? '',
+                          myNumber: row['phone'])),
+                  (_) => false);
+            }
+          '''
+          s2 = re.sub(r"  void login\(\) \{.*?\n  \}\n", login_new, s, count=1, flags=re.S)
+          print('login replaced:', s2 != s)
+          s = s2
+
+          # القائمة الحقيقية بدل الوهمية
+          s2 = re.sub(r"  final chats = <ChatItem>\[.*?\n  \];\n",
+                      "  final chats = <ChatItem>[];\n"
+                      "  Timer? chatsTimer;\n"
+                      "  @override\n"
+                      "  void initState() {\n"
+                      "    super.initState();\n"
+                      "    myPhone = widget.myNumber;\n"
+                      "    loadChats();\n"
+                      "    chatsTimer = Timer.periodic(const Duration(seconds: 5), (_) => loadChats());\n"
+                      "  }\n"
+                      "  @override\n"
+                      "  void dispose() { chatsTimer?.cancel(); super.dispose(); }\n"
+                      "  Future<void> loadChats() async {\n"
+                      "    final me = myPhone.replaceAll('+', '%2B');\n"
+                      "    final people = await sbGet('profiles?select=phone,name,username&phone=neq.$me&order=created_at.asc');\n"
+                      "    final msgs = await sbGet('messages?select=sender_phone,receiver_phone,body,created_at&or=(sender_phone.eq.$me,receiver_phone.eq.$me)&order=created_at.desc&limit=200');\n"
+                      "    if (!mounted) return;\n"
+                      "    final lastBy = <String, dynamic>{};\n"
+                      "    for (final m in msgs) {\n"
+                      "      final other = m['sender_phone'] == myPhone ? m['receiver_phone'] : m['sender_phone'];\n"
+                      "      lastBy.putIfAbsent(other, () => m);\n"
+                      "    }\n"
+                      "    setState(() {\n"
+                      "      final keep = {for (final c in chats) c.phone: c};\n"
+                      "      chats.clear();\n"
+                      "      for (final p in people) {\n"
+                      "        final last = lastBy[p['phone']];\n"
+                      "        final c = keep[p['phone']] ?? ChatItem(p['name'] ?? p['username'] ?? 'مستخدم', '', '', slug: p['username'] ?? '');\n"
+                      "        c.phone = p['phone'];\n"
+                      "        c.last = last?['body'] ?? 'ابدأ المحادثة';\n"
+                      "        c.time = last == null ? '' : fmtTime(last['created_at']);\n"
+                      "        chats.add(c);\n"
+                      "      }\n"
+                      "    });\n"
+                      "  }\n",
+                      s, count=1, flags=re.S)
+          print('chats replaced:', s2 != s)
+          s = s2
+
+          # الرسايل الحقيقية جوه المحادثة
+          rep("                : [\n"
+              "                    Msg('مرحبًا، كيف حالك؟', false, '10:20'),\n"
+              "                    Msg('بخير الحمد لله، وأنت؟', true, '10:22'),\n"
+              "                    Msg(widget.item.last, false, widget.item.time),\n"
+              "                  ];",
+              "                : widget.item.phone.isNotEmpty\n"
+              "                    ? []\n"
+              "                    : [\n"
+              "                        Msg('مرحبًا، كيف حالك؟', false, '10:20'),\n"
+              "                        Msg('بخير الحمد لله، وأنت؟', true, '10:22'),\n"
+              "                        Msg(widget.item.last, false, widget.item.time),\n"
+              "                      ];")
+
+          rep("    input.addListener(() => setState(() {}));",
+              "    input.addListener(() => setState(() {}));\n"
+              "    if (widget.item.phone.isNotEmpty) {\n"
+              "      loadMessages();\n"
+              "      pollTimer = Timer.periodic(const Duration(seconds: 3), (_) => loadMessages());\n"
+              "    }")
+
+          rep("  Timer? recordTimer;",
+              "  Timer? recordTimer;\n  Timer? pollTimer;\n  int lastMsgId = 0;\n"
+              "  Future<void> loadMessages() async {\n"
+              "    final me = myPhone.replaceAll('+', '%2B');\n"
+              "    final other = widget.item.phone.replaceAll('+', '%2B');\n"
+              "    final rows = await sbGet('messages?select=id,sender_phone,body,created_at&or=(and(sender_phone.eq.$me,receiver_phone.eq.$other),and(sender_phone.eq.$other,receiver_phone.eq.$me))&order=id.desc&limit=50');\n"
+              "    if (!mounted || rows.isEmpty) return;\n"
+              "    final newest = rows.first['id'] as int;\n"
+              "    if (newest == lastMsgId) return;\n"
+              "    lastMsgId = newest;\n"
+              "    setState(() {\n"
+              "      messages.clear();\n"
+              "      for (final r in rows.reversed) {\n"
+              "        final m = Msg(r['body'] ?? '', r['sender_phone'] == myPhone, fmtTime(r['created_at']));\n"
+              "        m.id = r['id'];\n"
+              "        messages.add(m);\n"
+              "      }\n"
+              "    });\n"
+              "  }")
+
+          rep("    recordTimer?.cancel();",
+              "    recordTimer?.cancel();\n    pollTimer?.cancel();")
+
+          rep("      replyingTo = null;\n    });",
+              "      replyingTo = null;\n    });\n"
+              "    if (widget.item.phone.isNotEmpty) {\n"
+              "      sbPost('messages', {'sender_phone': myPhone, 'receiver_phone': widget.item.phone, 'body': text}).then((_) => loadMessages());\n"
+              "    }")
+
           # المشرف يحذف رسايل أي حد
           rep("            if (m.mine)\n"
               "              _optionTile(Icons.delete_forever_outlined, 'حذف عند الكل',",
               "            if (m.mine || widget.item.myRole != 'عضو')\n"
               "              _optionTile(Icons.delete_forever_outlined, 'حذف عند الكل',")
 
-          # البانر للأشخاص بس، البوت والجروبات والقنوات من غير بانر
+          # البانر للأشخاص بس
           rep("                      if (c.type == ChatType.direct)\n"
               "                        Container(\n"
               "                          height: 130, width: double.infinity,",
@@ -258,7 +414,7 @@ jobs:
           rep("                          roundAvatar(context, size: c.type == ChatType.direct ? 80 : 72,",
               "                          roundAvatar(context, size: c.type == ChatType.direct && !c.ai ? 80 : 72,")
 
-          # نقش القفل: شبكة 3 في 3 مظبوطة وبيتنقش بالسحب
+          # نقش القفل بالسحب
           old_pattern = """              if (widget.type == 'نقش')
                 Wrap(
                   spacing: 34, runSpacing: 34,
@@ -325,9 +481,9 @@ jobs:
               s = s.replace(old, new)
 
           open(p, 'w', encoding='utf-8').write(s)
-          print('edits applied, whatsapp:', 'sendWhatsAppCode(widget.fullNumber)' in s,
-                'admin delete:', "widget.item.myRole != 'عضو')" in s,
-                'pattern:', '_patternHit' in s,
+          print('edits applied, login:', 'password_hash' in s,
+                'chats:', 'loadChats' in s,
+                'messages:', 'loadMessages' in s,
                 'banner:', '!c.ai' in s)
           PY
 
