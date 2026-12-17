@@ -1,6 +1,4 @@
 name: Build Shadow Chat
-permissions:
-  contents: write
 
 on:
   push:
@@ -113,7 +111,7 @@ jobs:
               "  } catch (e) { return false; }\n"
               "}\n"
               "Future<void> sbDelete(String path) async {\n"
-              "  try {\n"
+              "    try {\n"
               "    final client = HttpClient();\n"
               "    final req = await client.deleteUrl(Uri.parse('$sbUrl/rest/v1/$path'));\n"
               "    req.headers.set('apikey', sbKey);\n"
@@ -714,17 +712,15 @@ jobs:
 
       - name: Build APK
         working-directory: scaffold
-        run: flutter build apk --debug
+        run: flutter build apk --release --target-platform android-arm64
 
       - name: Verify APK
         run: |
-          ls -lh scaffold/build/app/outputs/flutter-apk/app-debug.apk
-          unzip -t scaffold/build/app/outputs/flutter-apk/app-debug.apk | tail -3
-          sha256sum scaffold/build/app/outputs/flutter-apk/app-debug.apk
+          ls -lh scaffold/build/app/outputs/flutter-apk/app-release.apk
+          unzip -t scaffold/build/app/outputs/flutter-apk/app-release.apk | tail -3
 
-      - name: Publish APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest scaffold/build/app/outputs/flutter-apk/app-debug.apk --title "Shadow Chat latest" --notes "Latest build"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadow-chat-apk
+          path: scaffold/build/app/outputs/flutter-apk/app-release.apk
