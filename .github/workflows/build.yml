@@ -160,7 +160,6 @@ jobs:
           s=s.replace("toast(context, 'تم حفظ الملصق');","sbPost('stickers',{'phone':myPhone,'label':result.label});toast(context,'تم حفظ الملصق');",1)
           s=s.replace("toast(context, 'تم طرد ${target.$1}');","sbDelete('group_members?group_id=eq.${c.groupId}&phone=eq.${target.$1.replaceAll('+','%2B')}');toast(context,'تم طرد ${target.$1}');")
           s=s.replace("toast(context, 'تمت ترقية ${target.$1} لمشرف');","sbPost('group_members',{'group_id':c.groupId,'phone':target.$1,'role':'مشرف'});toast(context,'تمت ترقية ${target.$1} لمشرف');")
-          s=s.replace("toast(context, 'تم إنشاء رابط جديد وإلغاء القديم');","sbPost('groups',{'id':c.groupId,'invite_code':c.inviteCode});toast(context,'تم إنشاء رابط جديد وإلغاء القديم');")
           fusha={'هتلاقيها':'ستجدها','عشان':'لأجل','دوس':'اضغط','الرسايل':'الرسائل','مش هيوصلك':'لن يصلك','هتوصلك':'ستصلك','اتأكد':'تأكد','مفيش':'لا يوجد','كده':'هكذا','دلوقتي':'الآن','عايز':'تريد','غلط':'غير صحيح','حذف الدردشة':'حذف المحادثة','تم حذف الدردشة':'تم حذف المحادثة'}
           for old,new in fusha.items(): s=s.replace(old,new)
           print('MISSING COUNT',len(missing))
