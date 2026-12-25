@@ -47,22 +47,6 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Fix default widget test
-        run: |
-          if [ -f "test/widget_test.dart" ]; then
-            cat << 'EOF' > test/widget_test.dart
-import 'package:flutter_test/flutter_test.dart';
-import 'package:shadow_chat/main.dart';
-
-void main() {
-  testWidgets('ShadowApp boots cleanly', (WidgetTester tester) async {
-    await tester.pumpWidget(const ShadowApp());
-    expect(find.byType(ShadowApp), findsOneWidget);
-  });
-}
-EOF
-          fi
-
       - name: Analyze project
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
