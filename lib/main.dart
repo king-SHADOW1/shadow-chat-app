@@ -4,244 +4,388 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-void main() => runApp(const ShadowApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const ShadowApp());
+}
 
-Color get primary => themeColor;
-Color get primaryDeep => HSLColor.fromColor(primary)
-    .withLightness((HSLColor.fromColor(primary).lightness * 0.72).clamp(0.0, 1.0))
-    .toColor();
-Color get accentSoft => HSLColor.fromColor(primary)
-    .withLightness((HSLColor.fromColor(primary).lightness + 0.16).clamp(0.0, 1.0))
-    .toColor();
-const green = Color(0xFF34D399);
+// ==========================================
+// 1. الثيمات والحالة العامة للتطبيق
+// ==========================================
 
-final themeNotifier = ValueNotifier<ThemeMode>(ThemeMode.system);
+const appThemes = <(String, Color, Color)>[
+  ('بنفسجي', Color(0xFF6366F1), Color(0xFF818CF8)),
+  ('أزرق', Color(0xFF2563EB), Color(0xFF60A5FA)),
+  ('أخضر', Color(0xFF059669), Color(0xFF34D399)),
+  ('ذهبي', Color(0xFFD97706), Color(0xFFFBBF24)),
+  ('وردي', Color(0xFFDB2777), Color(0xFFF472B6)),
+  ('سماوي', Color(0xFF0284C7), Color(0xFF38BDF8)),
+  ('نيلي', Color(0xFF4F46E5), Color(0xFF818CF8)),
+  ('ياقوتي', Color(0xFFDC2626), Color(0xFFF87171)),
+  ('زمردي', Color(0xFF0D9488), Color(0xFF2DD4BF)),
+  ('رمادي', Color(0xFF475569), Color(0xFF94A3B8)),
+];
+
+final themeNotifier = ValueNotifier<ThemeMode>(ThemeMode.dark);
 final themeColorNotifier = ValueNotifier<int>(0);
-final appRefresh = ValueNotifier<int>(0);
-String profileName = '';
-String profileUsername = '';
-bool profileHasPhoto = true, profileHasBanner = true;
-int usernameChangesThisMonth = 0;
-int usernameChangeMonth = DateTime.now().month;
-
-bool get canChangeUsername {
-  if (usernameChangeMonth != DateTime.now().month) {
-    usernameChangeMonth = DateTime.now().month;
-    usernameChangesThisMonth = 0;
-  }
-  return usernameChangesThisMonth < 2;
-}
-
-const appThemes = <(String, Color)>[
-  ('بنفسجي', Color(0xFF6366F1)),
-  ('أزرق', Color(0xFF2196F3)),
-  ('أخضر', Color(0xFF00BFA5)),
-  ('أسود', Color(0xFF212121)),
-  ('وردي', Color(0xFFEC407A)),
-  ('برتقالي', Color(0xFFFF7043)),
-  ('ذهبي', Color(0xFFFFB300)),
-  ('سماوي', Color(0xFF00BCD4)),
-  ('أحمر', Color(0xFFE53935)),
-  ('زيتي', Color(0xFF8BC34A)),
-];
-Color get themeColor => appThemes[themeColorNotifier.value].$2;
 final langNotifier = ValueNotifier<String>('ar');
+final appRefresh = ValueNotifier<int>(0);
 
-extension AppColors on BuildContext {
-  bool get isDark => Theme.of(this).brightness == Brightness.dark;
-  Color get bg => isDark ? const Color(0xFF0B1220) : const Color(0xFFF5F6FA);
-  Color get bgTop => isDark ? const Color(0xFF151E33) : const Color(0xFFE8EAF6);
-  Color get card => isDark ? const Color(0xFF151E33) : Colors.white;
-  Color get fg => isDark ? const Color(0xFFE5E7EB) : const Color(0xFF141A2E);
-  Color get sub => isDark ? const Color(0xFF9AA3B8) : const Color(0xFF5B6478);
-  Color get line =>
-      isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.07);
-  Color get fill =>
-      isDark ? Colors.white.withValues(alpha: 0.045) : Colors.black.withValues(alpha: 0.035);
+Color get primary => appThemes[themeColorNotifier.value].$2;
+Color get accentSoft => appThemes[themeColorNotifier.value].$3;
+const green = Color(0xFF22C55E);
+
+const languages = <(String, String)>[
+  ('ar', 'العربية'),
+  ('en', 'English'),
+  ('fr', 'Français'),
+];
+
+String tr(String key) {
+  final en = langNotifier.value == 'en';
+  switch (key) {
+    case 'chats':
+      return en ? 'Chats' : 'المحادثات';
+    case 'channels':
+      return en ? 'Channels' : 'القنوات';
+    case 'nearby':
+      return en ? 'Nearby' : 'القريبون';
+    case 'settings':
+      return en ? 'Settings' : 'الإعدادات';
+    case 'search':
+      return en ? 'Search chats or @username' : 'ابحث في المحادثات أو @اسم_المستخدم';
+    default:
+      return key;
+  }
 }
 
-const languages = <(String, String, bool)>[
-  ('ar', 'العربية', true),
-  ('en', 'English', false),
-  ('fr', 'Français', false),
-  ('es', 'Español', false),
-  ('tr', 'Türkçe', false),
-  ('de', 'Deutsch', false),
-  ('it', 'Italiano', false),
-  ('pt', 'Português', false),
-  ('ru', 'Русский', false),
-  ('uk', 'Українська', false),
-  ('nl', 'Nederlands', false),
-  ('pl', 'Polski', false),
-  ('fa', 'فارسی', true),
-  ('ur', 'اردو', true),
-  ('hi', 'हिन्दी', false),
-  ('bn', 'বাংলা', false),
-  ('id', 'Bahasa Indonesia', false),
-  ('ms', 'Bahasa Melayu', false),
-  ('zh', '中文', false),
-  ('ja', '日本語', false),
-  ('ko', '한국어', false),
-  ('vi', 'Tiếng Việt', false),
-  ('th', 'ไทย', false),
-  ('fil', 'Filipino', false),
-  ('sw', 'Kiswahili', false),
-];
-bool isRtlLang(String code) =>
-    languages.where((l) => l.$1 == code).map((l) => l.$3).firstOrNull ?? false;
+extension ThemeCtx on BuildContext {
+  bool get isDark => Theme.of(this).brightness == Brightness.dark;
+  Color get bg => isDark ? const Color(0xFF07090F) : const Color(0xFFF4F6FB);
+  Color get card => isDark ? const Color(0xFF101422) : Colors.white;
+  Color get fill => isDark ? const Color(0xFF171C2E) : const Color(0xFFE9EEF7);
+  Color get line => isDark ? Colors.white.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.07);
+  Color get fg => isDark ? const Color(0xFFF1F5F9) : const Color(0xFF0F172A);
+  Color get sub => isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+}
 
-const _strings = <String, Map<String, String>>{
-  'chats': {'ar': 'المحادثات', 'en': 'Chats'},
-  'channels': {'ar': 'القنوات', 'en': 'Channels'},
-  'nearby': {'ar': 'القريبون', 'en': 'Nearby'},
-  'settings': {'ar': 'الإعدادات', 'en': 'Settings'},
-  'search': {'ar': 'ابحث عن محادثة أو مجموعة', 'en': 'Search chats or groups'},
-};
+// ==========================================
+// 2. البيانات المشتركة والنماذج (Models)
+// ==========================================
 
-String tr(String key) =>
-    _strings[key]?[langNotifier.value] ?? _strings[key]?['en'] ?? key;
-
-String initialOf(String n) => n.trim().isEmpty ? '؟' : n.trim().characters.first;
+final takenNames = <String>{'admin', 'shadow', 'support', 'kira', 'lumen_ai'};
 
 String randomCode() {
-  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  final r = Random.secure();
+  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+  final r = Random();
   return List.generate(8, (_) => chars[r.nextInt(chars.length)]).join();
 }
 
-class ShadowApp extends StatelessWidget {
-  const ShadowApp({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([themeNotifier, langNotifier, themeColorNotifier, appRefresh]),
-      builder: (context, _) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        title: 'Shadow Chat',
-        themeMode: themeNotifier.value,
-        theme: ThemeData(
-          brightness: Brightness.light,
-          scaffoldBackgroundColor: const Color(0xFFF5F6FA),
-          colorScheme: ColorScheme.light(primary: primaryDeep, surface: Colors.white),
-        ),
-        darkTheme: ThemeData(
-          brightness: Brightness.dark,
-          scaffoldBackgroundColor: const Color(0xFF0B1220),
-          colorScheme: ColorScheme.dark(primary: primary, surface: const Color(0xFF151E33)),
-        ),
-        builder: (context, child) => Directionality(
-          textDirection: isRtlLang(langNotifier.value) ? TextDirection.rtl : TextDirection.ltr,
-          child: child ?? const SizedBox(),
-        ),
-        home: const SplashScreen(),
-      ),
-    );
+String initialOf(String s) {
+  final t = s.trim();
+  if (t.isEmpty) return '?';
+  return t.characters.first.toUpperCase();
+}
+
+// حالة الحساب النشط والمتعدد
+class UserAccount {
+  String name;
+  String username;
+  String phone;
+  String bio;
+  String bioDuration;
+  bool hasPhoto;
+  bool hasBanner;
+  int usernameChangesThisMonth;
+
+  UserAccount({
+    required this.name,
+    required this.username,
+    required this.phone,
+    this.bio = 'مرحبًا، أنا أستخدم Shadow Chat',
+    this.bioDuration = 'دائمة',
+    this.hasPhoto = false,
+    this.hasBanner = true,
+    this.usernameChangesThisMonth = 0,
+  });
+
+  bool get canChangeUsername => usernameChangesThisMonth < 2;
+}
+
+// الحالات (نص + صورة + فيديو)
+enum StoryMediaType { text, image, video }
+
+class StoryItem {
+  final StoryMediaType type;
+  final String content; // نص الحالة أو وصف الصورة/الفيديو
+  final Color bgColor;
+  final int durationSeconds;
+  final DateTime createdAt;
+
+  StoryItem({
+    required this.type,
+    required this.content,
+    this.bgColor = const Color(0xFF1E1B4B),
+    this.durationSeconds = 10,
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
+}
+
+class Story {
+  final String name;
+  final bool mine;
+  final List<StoryItem> items;
+  int viewers;
+
+  Story({
+    required this.name,
+    this.mine = false,
+    List<StoryItem>? items,
+    this.viewers = 0,
+  }) : items = items ?? [];
+}
+
+final List<Story> stories = [
+  Story(name: 'حالتي', mine: true, viewers: 0, items: []),
+];
+
+// أنواع التفاعل في القنوات والمجموعات
+enum InteractiveType { question, poll, quiz }
+
+class InteractivePost {
+  final InteractiveType type;
+  final String title;
+  final List<String> options; // للاستطلاع والاختبار
+  final List<int> votes; // عدد الأصوات لكل اختيار
+  final int? correctOptionIndex; // للاختبار فقط
+  final String? explanation; // شرح الإجابة الصحيحة للاختبار
+  int? mySelectedIndex; // اختيار المستخدم الحالي
+  final List<String> answers; // إجابات المستخدمين على السؤال المفتوح
+
+  InteractivePost({
+    required this.type,
+    required this.title,
+    this.options = const [],
+    List<int>? votes,
+    this.correctOptionIndex,
+    this.explanation,
+    this.mySelectedIndex,
+    List<String>? answers,
+  })  : votes = votes ?? List.filled(options.length, 0),
+        answers = answers ?? [];
+
+  int get totalVotes => votes.fold(0, (a, b) => a + b);
+}
+
+enum ChatType { direct, group, channel }
+
+class ChatItem {
+  String name, last, time, slug, members, createdAt, myRole, smartLevel, inviteCode;
+  final ChatType type;
+  final bool verified, ai, isPublic;
+  bool online, pinned, muted, blocked, joined, leftGroup, owner;
+  bool linkEnabled, smartMod, adminsOnly, reactionsEnabled;
+  int unread, bgIndex;
+  List<(String, String)> memberList;
+  List<Msg> messages;
+
+  ChatItem(
+    this.name,
+    this.last,
+    this.time, {
+    this.slug = '',
+    this.type = ChatType.direct,
+    this.verified = false,
+    this.ai = false,
+    this.isPublic = true,
+    this.online = false,
+    this.pinned = false,
+    this.muted = false,
+    this.blocked = false,
+    this.joined = true,
+    this.leftGroup = false,
+    this.owner = false,
+    this.linkEnabled = true,
+    this.smartMod = false,
+    this.adminsOnly = false,
+    this.reactionsEnabled = true,
+    this.unread = 0,
+    this.bgIndex = 0,
+    this.members = 'عضو واحد',
+    this.createdAt = '2026',
+    this.myRole = 'عضو',
+    this.smartLevel = 'متوسط',
+    String? inviteCode,
+    List<(String, String)>? memberList,
+    List<Msg>? messages,
+  })  : inviteCode = inviteCode ?? randomCode(),
+        memberList = memberList ?? [],
+        messages = messages ?? [];
+
+  bool get isStaff => owner || myRole == 'المالك' || myRole == 'مشرف';
+  bool get canPostInChannel => type == ChatType.channel && isStaff;
+
+  String get link {
+    final prefix = type == ChatType.channel ? 'c' : 'g';
+    return isPublic
+        ? 'https://shadow.chat/$prefix/$slug'
+        : 'https://shadow.chat/join/$inviteCode';
   }
 }
 
-class Bg extends StatelessWidget {
-  const Bg({super.key});
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [context.bgTop, context.bg],
-          ),
-        ),
-        child: const SizedBox.expand(),
-      );
+class SavedMessageEntry {
+  final String chatName;
+  final Msg message;
+  SavedMessageEntry({required this.chatName, required this.message});
 }
 
-class Glass extends StatelessWidget {
-  final Widget child;
-  final double radius;
-  final EdgeInsetsGeometry? padding;
-  const Glass({super.key, required this.child, this.radius = 18, this.padding});
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: padding,
-        decoration: BoxDecoration(
-          color: context.fill,
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: context.line),
-        ),
-        child: child,
-      );
+final List<SavedMessageEntry> globalSavedMessages = [];
+
+class StickerItem {
+  final String label;
+  final IconData icon;
+  final bool withSound;
+  final int seconds;
+  StickerItem(this.label, this.icon, {this.withSound = false, this.seconds = 0});
 }
 
-void toast(BuildContext context, String message) {
-  final overlay = Overlay.maybeOf(context);
-  if (overlay == null) return;
-  final bottom = MediaQuery.of(context).viewInsets.bottom + 26;
-  final dark = context.isDark;
-  late OverlayEntry entry;
-  entry = OverlayEntry(
-    builder: (_) => Positioned(
-      left: 24,
-      right: 24,
-      bottom: bottom,
-      child: Material(
-        color: Colors.transparent,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1),
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          builder: (_, v, child) => Opacity(
-            opacity: v,
-            child: Transform.translate(offset: Offset(0, 16 * (1 - v)), child: child),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                decoration: BoxDecoration(
-                  color: (dark ? const Color(0xFF1E2A47) : Colors.white).withValues(alpha: 0.94),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: primary.withValues(alpha: 0.5)),
-                ),
-                child: Row(children: [
-                  Icon(Icons.info_outline_rounded, color: primary, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      message,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: dark ? const Color(0xFFE5E7EB) : const Color(0xFF141A2E),
-                      ),
-                    ),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-  overlay.insert(entry);
-  Timer(const Duration(milliseconds: 2600), () {
-    if (entry.mounted) entry.remove();
+class Msg {
+  int reposts = 0;
+  String? adminNote;
+  String text;
+  final bool mine, sticker, system, voice;
+  final String time;
+  final IconData? icon;
+  final int voiceSeconds;
+  final bool stickerWithSound;
+  final InteractivePost? interactive;
+  String? replyTo, reaction, sender;
+  bool deletedForAll, saved, soundOn, forwarded;
+  int aiFeedback;
+
+  Msg(
+    this.text,
+    this.mine,
+    this.time, {
+    this.icon,
+    this.sticker = false,
+    this.system = false,
+    this.voice = false,
+    this.voiceSeconds = 0,
+    this.stickerWithSound = false,
+    this.interactive,
+    this.replyTo,
+    this.sender,
+    this.deletedForAll = false,
+    this.saved = false,
+    this.soundOn = false,
+    this.forwarded = false,
+    this.aiFeedback = 0,
   });
 }
 
+const chatBackgrounds = <(String, List<Color>, IconData)>[
+  ('ليلي هادئ', [Color(0xFF07090F), Color(0xFF111827)], Icons.nights_stay_outlined),
+  ('بنفسجي داكن', [Color(0xFF0E0B1E), Color(0xFF1E1B4B)], Icons.auto_awesome_outlined),
+  ('محيطي', [Color(0xFF061621), Color(0xFF0F2940)], Icons.water_outlined),
+  ('زمردي', [Color(0xFF061B16), Color(0xFF0F3329)], Icons.eco_outlined),
+  ('رمادي أنيق', [Color(0xFF0F1115), Color(0xFF1F242D)], Icons.blur_on_outlined),
+];
+
+// ==========================================
+// 3. عناصر الواجهة المساعدة
+// ==========================================
+
+void toast(BuildContext context, String msg) {
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(msg, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: const Color(0xFF1E293B),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      duration: const Duration(seconds: 2),
+    ),
+  );
+}
+
+Widget verifiedBadge({bool owner = false, bool ai = false, double size = 16}) {
+  final color = ai
+      ? const Color(0xFF38BDF8)
+      : owner
+          ? const Color(0xFFF59E0B)
+          : primary;
+  final icon = ai
+      ? Icons.auto_awesome_rounded
+      : owner
+          ? Icons.verified_rounded
+          : Icons.verified_rounded;
+  return Icon(icon, size: size, color: color);
+}
+
+Widget modernIcon(IconData icon, {double size = 38, Color? color}) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: (color ?? primary).withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(size * 0.34),
+      ),
+      child: Icon(icon, color: color ?? primary, size: size * 0.54),
+    );
+
+Widget roundAvatar(BuildContext context, {double size = 46, required Widget child}) => Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: context.fill,
+        border: Border.all(color: context.line),
+      ),
+      alignment: Alignment.center,
+      child: child,
+    );
+
+InputDecoration fieldDec(BuildContext context, String hint, {IconData? icon, String? prefixText}) =>
+    InputDecoration(
+      hintText: hint,
+      prefixText: prefixText,
+      hintStyle: TextStyle(color: context.sub, fontSize: 13.5),
+      prefixIcon: icon == null ? null : Icon(icon, color: primary, size: 20),
+      filled: true,
+      fillColor: context.fill,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide(color: context.line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide(color: context.line),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(18),
+        borderSide: BorderSide(color: primary, width: 1.5),
+      ),
+    );
+
 Widget primaryButton(String text, VoidCallback onTap) => SizedBox(
       width: double.infinity,
-      height: 54,
+      height: 50,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(27),
           gradient: LinearGradient(colors: [primary, accentSoft]),
+          borderRadius: BorderRadius.circular(18),
         ),
-        child: TextButton(
+        child: ElevatedButton(
           onPressed: onTap,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          ),
           child: Text(
             text,
-            style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
+            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.bold),
           ),
         ),
       ),
@@ -249,468 +393,73 @@ Widget primaryButton(String text, VoidCallback onTap) => SizedBox(
 
 Widget ghostButton(BuildContext context, String text, VoidCallback onTap) => SizedBox(
       width: double.infinity,
-      height: 54,
+      height: 46,
       child: OutlinedButton(
-        style: OutlinedButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(27)),
-          side: BorderSide(color: primary.withValues(alpha: 0.45)),
-          backgroundColor: context.fill,
-        ),
         onPressed: onTap,
-        child: Text(text, style: TextStyle(color: context.fg, fontSize: 15)),
+        style: OutlinedButton.styleFrom(
+          side: BorderSide(color: context.line),
+          backgroundColor: context.fill,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        ),
+        child: Text(text, style: TextStyle(color: context.fg, fontSize: 14)),
       ),
     );
 
-InputDecoration fieldDec(BuildContext context, String hint, {IconData? icon}) => InputDecoration(
-      hintText: hint,
-      hintStyle: TextStyle(color: context.sub),
-      prefixIcon: icon == null ? null : Icon(icon, color: context.sub, size: 21),
-      filled: true,
-      fillColor: context.fill,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(27),
-        borderSide: BorderSide(color: context.line),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(27),
-        borderSide: BorderSide(color: context.line),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(27),
-        borderSide: BorderSide(color: primary),
-      ),
-    );
-
-Widget roundAvatar(BuildContext context, {required Widget child, double size = 44}) => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: context.card,
-        shape: BoxShape.circle,
-        border: Border.all(color: primary.withValues(alpha: 0.4)),
-      ),
-      alignment: Alignment.center,
-      child: child,
-    );
-
-Widget verifiedBadge({bool owner = false, bool ai = false, double size = 13}) =>
-    _VerifiedBadge(owner: owner, ai: ai, size: size);
-
-class _VerifiedBadge extends StatefulWidget {
-  final bool owner;
-  final bool ai;
-  final double size;
-  const _VerifiedBadge({required this.owner, required this.ai, required this.size});
-  @override
-  State<_VerifiedBadge> createState() => _VerifiedBadgeState();
-}
-
-class _VerifiedBadgeState extends State<_VerifiedBadge>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1600),
-  )..repeat();
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
+class Glass extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry? padding;
+  const Glass({super.key, required this.child, this.radius = 20, this.padding});
 
   @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (_, __) => Stack(alignment: Alignment.center, children: [
-          CustomPaint(
-            size: Size(widget.size, widget.size),
-            painter: _BadgePainter(owner: widget.owner, ai: widget.ai, shine: _c.value),
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: context.card.withValues(alpha: context.isDark ? 0.78 : 0.92),
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: context.line),
           ),
-          Icon(Icons.check_rounded, size: widget.size * 0.62, color: Colors.white),
-        ]),
-      ),
-    );
-  }
+          child: child,
+        ),
+      );
 }
 
-class _BadgePainter extends CustomPainter {
-  final bool owner;
-  final bool ai;
-  final double shine;
-  const _BadgePainter({required this.owner, required this.ai, required this.shine});
+class Bg extends StatelessWidget {
+  const Bg({super.key});
   @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final outer = size.width / 2;
-    final inner = outer * 0.82;
-    final path = Path();
-    for (int i = 0; i < 24; i++) {
-      final r = i.isEven ? outer : inner;
-      final a = (i / 24) * pi * 2 - pi / 2;
-      final p = Offset(center.dx + r * cos(a), center.dy + r * sin(a));
-      i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
-    }
-    path.close();
-    final rect = Offset.zero & size;
-    final paint = Paint()
-      ..shader = owner
-          ? LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: const [Color(0xFF09070F), Color(0xFF2A144A), Color(0xFF7C3AED), Color(0xFF140D24)],
-              stops: [
-                0.0,
-                ((shine - 0.15).clamp(0.0, 1.0)),
-                shine.clamp(0.0, 1.0),
-                1.0,
-              ],
-            ).createShader(rect)
-          : ai
-              ? const LinearGradient(colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)]).createShader(rect)
-              : const LinearGradient(colors: [Color(0xFF38BDF8), Color(0xFF2563EB)]).createShader(rect);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_BadgePainter old) =>
-      old.shine != shine || old.owner != owner || old.ai != ai;
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(-0.7, -0.8),
+            radius: 1.4,
+            colors: context.isDark
+                ? [primary.withValues(alpha: 0.16), const Color(0xFF07090F)]
+                : [primary.withValues(alpha: 0.10), const Color(0xFFF4F6FB)],
+          ),
+        ),
+      );
 }
-
-Widget modernIcon(IconData icon, {double size = 34, Color? color}) => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [
-          (color ?? primary).withValues(alpha: 0.28),
-          (color ?? accentSoft).withValues(alpha: 0.28),
-        ]),
-        borderRadius: BorderRadius.circular(size * 0.32),
-        border: Border.all(color: (color ?? primary).withValues(alpha: 0.35)),
-      ),
-      child: Icon(icon, color: color ?? primary, size: size * 0.56),
-    );
 
 class PlaneLogo extends StatelessWidget {
-  final double progress;
-  final double appear;
   final double size;
-  const PlaneLogo({super.key, this.progress = 0.15, this.appear = 1, required this.size});
+  const PlaneLogo({super.key, this.size = 110});
+
   @override
-  Widget build(BuildContext context) => SizedBox(
+  Widget build(BuildContext context) => Container(
         width: size,
         height: size,
-        child: CustomPaint(painter: _Plane(progress, appear, context.fg)),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            colors: [primary.withValues(alpha: 0.25), accentSoft.withValues(alpha: 0.10)],
+          ),
+          border: Border.all(color: primary.withValues(alpha: 0.35)),
+        ),
+        child: Icon(Icons.send_rounded, size: size * 0.44, color: primary),
       );
 }
-
-class _Plane extends CustomPainter {
-  final double t, appear;
-  final Color fg;
-  _Plane(this.t, this.appear, this.fg);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final r = size.width / 2 - 8;
-    canvas.drawCircle(center, r, Paint()..color = fg.withValues(alpha: 0.03));
-    canvas.drawCircle(
-      center,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = fg.withValues(alpha: 0.08),
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: r),
-      -pi / 2 + t * pi * 2,
-      pi * 0.7,
-      false,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..strokeCap = StrokeCap.round
-        ..color = primary,
-    );
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(-0.35 + t * 0.5);
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: r * 2.25, height: r * 0.85),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = accentSoft.withValues(alpha: 0.55 * appear),
-    );
-    canvas.restore();
-    final s = (size.width / 230) * (0.85 + 0.15 * appear);
-    final path = Path()
-      ..moveTo(center.dx - 62 * s, center.dy + 6 * s)
-      ..lineTo(center.dx + 66 * s, center.dy - 44 * s)
-      ..lineTo(center.dx + 30 * s, center.dy + 58 * s)
-      ..lineTo(center.dx + 2 * s, center.dy + 22 * s)
-      ..lineTo(center.dx - 62 * s, center.dy + 6 * s)
-      ..moveTo(center.dx + 2 * s, center.dy + 22 * s)
-      ..lineTo(center.dx + 66 * s, center.dy - 44 * s);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4
-        ..strokeJoin = StrokeJoin.round
-        ..color = fg.withValues(alpha: appear),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_Plane old) => old.t != t || old.appear != appear || old.fg != fg;
-}
-
-class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
-  @override
-  State<SplashScreen> createState() => _SplashState();
-}
-
-class _SplashState extends State<SplashScreen> with SingleTickerProviderStateMixin {
-  late final AnimationController c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  )..forward();
-  @override
-  void initState() {
-    super.initState();
-    Timer(const Duration(milliseconds: 1600), () {
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 600),
-          pageBuilder: (_, a, __) => FadeTransition(opacity: a, child: const AuthScreen()),
-        ),
-      );
-    });
-  }
-
-  @override
-  void dispose() {
-    c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Stack(children: [
-          const Positioned.fill(child: Bg()),
-          Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              AnimatedBuilder(
-                animation: c,
-                builder: (_, __) => PlaneLogo(
-                  progress: Curves.easeOutCubic.transform(c.value) * 0.85,
-                  appear: Curves.easeOut.transform((c.value / 0.6).clamp(0.0, 1.0)),
-                  size: 220,
-                ),
-              ),
-              const SizedBox(height: 24),
-              AnimatedBuilder(
-                animation: c,
-                builder: (_, child) =>
-                    Opacity(opacity: ((c.value - 0.4) / 0.6).clamp(0.0, 1.0), child: child),
-                child: Text(
-                  'Shadow Chat',
-                  style: TextStyle(
-                    fontSize: 19,
-                    letterSpacing: 4,
-                    fontWeight: FontWeight.w300,
-                    color: context.fg,
-                  ),
-                ),
-              ),
-            ]),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 46,
-            child: Text(
-              '®𝑏𝑦 𝑑𝑒𝑣 𝗞𝗜𝗥𝗔',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.sub, letterSpacing: 3, fontSize: 12),
-            ),
-          ),
-        ]),
-      );
-}
-
-const countries = <(String, String, String)>[
-  ('مصر', '+20', '🇪🇬'),
-  ('السعودية', '+966', '🇸🇦'),
-  ('الإمارات', '+971', '🇦🇪'),
-  ('الكويت', '+965', '🇰🇼'),
-  ('قطر', '+974', '🇶🇦'),
-  ('الأردن', '+962', '🇯🇴'),
-  ('لبنان', '+961', '🇱🇧'),
-  ('سوريا', '+963', '🇸🇾'),
-  ('العراق', '+964', '🇮🇶'),
-  ('فلسطين', '+970', '🇵🇸'),
-  ('ليبيا', '+218', '🇱🇾'),
-  ('تونس', '+216', '🇹🇳'),
-  ('الجزائر', '+213', '🇩🇿'),
-  ('المغرب', '+212', '🇲🇦'),
-  ('السودان', '+249', '🇸🇩'),
-  ('أمريكا', '+1', '🇺🇸'),
-  ('بريطانيا', '+44', '🇬🇧'),
-  ('ألمانيا', '+49', '🇩🇪'),
-  ('فرنسا', '+33', '🇫🇷'),
-  ('تركيا', '+90', '🇹🇷'),
-  ('الهند', '+91', '🇮🇳'),
-];
-
-Future<String?> countryPicker(BuildContext context, String current) =>
-    showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: context.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (_) => _CountrySheet(current: current),
-    );
-
-class _CountrySheet extends StatefulWidget {
-  final String current;
-  const _CountrySheet({required this.current});
-  @override
-  State<_CountrySheet> createState() => _CountrySheetState();
-}
-
-class _CountrySheetState extends State<_CountrySheet> {
-  String q = '';
-  @override
-  Widget build(BuildContext context) {
-    final list = countries.where((c) => c.$1.contains(q) || c.$2.contains(q)).toList();
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.8,
-      child: Column(children: [
-        const SizedBox(height: 14),
-        Container(
-          width: 44,
-          height: 4,
-          decoration: BoxDecoration(color: context.sub, borderRadius: BorderRadius.circular(2)),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(20),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              'اختر الدولة',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: context.fg),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: TextField(
-            onChanged: (v) => setState(() => q = v.trim()),
-            style: TextStyle(color: context.fg),
-            decoration: fieldDec(context, 'ابحث عن دولة أو رمز', icon: Icons.search_rounded),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Expanded(
-          child: ListView.builder(
-            itemCount: list.length,
-            itemBuilder: (_, i) {
-              final c = list[i];
-              return ListTile(
-                leading: Text(c.$3, style: const TextStyle(fontSize: 24)),
-                title: Text(c.$1, style: TextStyle(color: context.fg)),
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(c.$2, textDirection: TextDirection.ltr, style: TextStyle(color: context.sub)),
-                  if (c.$2 == widget.current) ...[
-                    const SizedBox(width: 8),
-                    Icon(Icons.check_circle_outline_rounded, color: primary, size: 20),
-                  ],
-                ]),
-                onTap: () => Navigator.pop(context, c.$2),
-              );
-            },
-          ),
-        ),
-      ]),
-    );
-  }
-}
-
-class PhoneField extends StatelessWidget {
-  final TextEditingController controller;
-  final String dial;
-  final ValueChanged<String> onDial;
-  const PhoneField({super.key, required this.controller, required this.dial, required this.onDial});
-  @override
-  Widget build(BuildContext context) => Glass(
-        radius: 27,
-        child: Row(children: [
-          InkWell(
-            borderRadius: BorderRadius.circular(27),
-            onTap: () async {
-              final picked = await countryPicker(context, dial);
-              if (picked != null) onDial(picked);
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 17),
-              child: Text(
-                dial,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: context.fg),
-              ),
-            ),
-          ),
-          Container(width: 1, height: 26, color: context.line),
-          Expanded(
-            child: TextField(
-              controller: controller,
-              keyboardType: TextInputType.phone,
-              textDirection: TextDirection.ltr,
-              textAlign: TextAlign.start,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              style: TextStyle(fontSize: 16, color: context.fg),
-              decoration: InputDecoration(
-                hintText: 'رقم الهاتف',
-                hintStyle: TextStyle(color: context.sub),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-              ),
-            ),
-          ),
-        ]),
-      );
-}
-
-String? phoneError(String dial, String raw) {
-  var n = raw.trim();
-  if (n.isEmpty) return 'أدخل رقم الهاتف';
-  if (dial == '+20' && n.startsWith('0')) n = n.substring(1);
-  if (dial == '+20') {
-    if (n.length < 10) return 'الرقم أقصر من المطلوب';
-    if (n.length > 10) return 'الرقم أطول من المطلوب';
-  } else {
-    if (n.length < 7) return 'الرقم أقصر من المطلوب';
-    if (n.length > 12) return 'الرقم أطول من المطلوب';
-  }
-  return null;
-}
-
-String fullPhone(String dial, String raw) {
-  var n = raw.trim();
-  if (dial == '+20' && n.startsWith('0')) n = n.substring(1);
-  return '$dial$n';
-}
-
-final takenNames = <String>{'shadow', 'kira', 'admin'};
 
 class UsernameField extends StatefulWidget {
   final TextEditingController controller;
@@ -720,91 +469,101 @@ class UsernameField extends StatefulWidget {
 }
 
 class _UsernameFieldState extends State<UsernameField> {
-  String get user => widget.controller.text.trim().toLowerCase();
-  bool get valid => RegExp(r'^[a-z][a-z0-9_]{3,19}$').hasMatch(user);
-  bool get isTaken => takenNames.contains(user);
-  List<String> get suggestions => (!valid || !isTaken)
-      ? []
-      : ['${user}_1', '${user}2026', 'the_$user', '${user}_official']
-          .where((o) => !takenNames.contains(o))
-          .toList();
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.controller.text.trim().toLowerCase();
+    final valid = s.isEmpty || RegExp(r'^[a-z][a-z0-9_]{3,19}$').hasMatch(s);
+    final taken = takenNames.contains(s);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      TextField(
+        controller: widget.controller,
+        textDirection: TextDirection.ltr,
+        onChanged: (_) => setState(() {}),
+        style: TextStyle(color: context.fg),
+        decoration: fieldDec(
+          context,
+          'username',
+          icon: Icons.alternate_email_rounded,
+        ),
+      ),
+      if (s.isNotEmpty) ...[
+        const SizedBox(height: 5),
+        Text(
+          !valid
+              ? 'يبدأ بحرف إنجليزي، من 4 إلى 20 حرف/رقم'
+              : taken
+                  ? 'هذا الاسم مستخدم بالفعل'
+                  : 'متاح للاستخدام',
+          style: TextStyle(
+            fontSize: 12,
+            color: !valid || taken ? Colors.redAccent : green,
+          ),
+        ),
+      ],
+    ]);
+  }
+}
+
+void reportSheet(BuildContext context, String target) {
+  showModalBottomSheet(
+    context: context,
+    backgroundColor: context.card,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    ),
+    builder: (_) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const SizedBox(height: 14),
+        Text(
+          'إبلاغ عن $target',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: context.fg),
+        ),
+        for (final r in ['محتوى مزعج', 'احتيال أو انتحال', 'محتوى غير لائق', 'سبب آخر'])
+          ListTile(
+            title: Text(r, style: TextStyle(color: context.fg)),
+            onTap: () {
+              Navigator.pop(context);
+              toast(context, 'تم إرسال البلاغ للمراجعة');
+            },
+          ),
+        const SizedBox(height: 10),
+      ]),
+    ),
+  );
+}
+
+// ==========================================
+// 4. التطبيق وشاشات الدخول والتأكيد
+// ==========================================
+
+class ShadowApp extends StatelessWidget {
+  const ShadowApp({super.key});
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Glass(
-          radius: 27,
-          child: Row(children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                '@',
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: primary, fontSize: 17, fontWeight: FontWeight.bold),
-              ),
-            ),
-            Container(width: 1, height: 24, color: context.line),
-            Expanded(
-              child: TextField(
-                controller: widget.controller,
-                textDirection: TextDirection.ltr,
-                textAlign: TextAlign.start,
-                autocorrect: false,
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9_]'))],
-                onChanged: (_) => setState(() {}),
-                style: TextStyle(color: context.fg),
-                decoration: InputDecoration(
-                  hintText: 'اسم المستخدم',
-                  hintStyle: TextStyle(color: context.sub),
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                  suffixIcon: user.isEmpty
-                      ? null
-                      : Icon(
-                          valid && !isTaken
-                              ? Icons.check_circle_outline_rounded
-                              : Icons.cancel_outlined,
-                          color: valid && !isTaken ? green : Colors.redAccent,
-                          size: 20,
-                        ),
-                ),
-              ),
-            ),
-          ]),
-        ),
-        if (user.isNotEmpty) ...[
-          const SizedBox(height: 9),
-          Text(
-            !valid
-                ? 'إنجليزي فقط، يبدأ بحرف، من 4 إلى 20 حرفًا'
-                : isTaken
-                    ? 'هذا الاسم مستخدم، جرّب أحد الاقتراحات'
-                    : 'الاسم متاح',
-            style: TextStyle(fontSize: 13, color: valid && !isTaken ? green : context.sub),
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([themeNotifier, themeColorNotifier, langNotifier, appRefresh]),
+      builder: (_, __) => Directionality(
+        textDirection: langNotifier.value == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          title: 'Shadow Chat',
+          themeMode: themeNotifier.value,
+          theme: ThemeData(
+            brightness: Brightness.light,
+            scaffoldBackgroundColor: const Color(0xFFF4F6FB),
+            colorScheme: ColorScheme.fromSeed(seedColor: primary, brightness: Brightness.light),
           ),
-          if (suggestions.isNotEmpty) ...[
-            const SizedBox(height: 9),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final s in suggestions)
-                GestureDetector(
-                  onTap: () => setState(() => widget.controller.text = s),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: primary.withValues(alpha: 0.35)),
-                    ),
-                    child: Text(
-                      '@$s',
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(color: primary, fontSize: 13),
-                    ),
-                  ),
-                ),
-            ]),
-          ],
-        ],
-      ]);
+          darkTheme: ThemeData(
+            brightness: Brightness.dark,
+            scaffoldBackgroundColor: const Color(0xFF07090F),
+            colorScheme: ColorScheme.fromSeed(seedColor: primary, brightness: Brightness.dark),
+          ),
+          home: const AuthScreen(),
+        ),
+      ),
+    );
+  }
 }
 
 class AuthScreen extends StatefulWidget {
@@ -814,392 +573,145 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthState extends State<AuthScreen> {
-  bool isRegister = true, showPass = false;
-  String dial = '+20';
-  final name = TextEditingController(),
-      username = TextEditingController(),
-      phone = TextEditingController(),
-      password = TextEditingController(),
-      identifier = TextEditingController(),
-      loginPassword = TextEditingController();
-  String get user => username.text.trim().toLowerCase();
+  bool isLogin = true;
+  final name = TextEditingController();
+  final username = TextEditingController();
+  final phone = TextEditingController();
+  final password = TextEditingController();
+  bool obscure = true;
 
-  void register(String channel) {
-    if (name.text.trim().isEmpty) return toast(context, 'أدخل اسمك');
-    if (!RegExp(r'^[a-z][a-z0-9_]{3,19}$').hasMatch(user)) {
-      return toast(context, 'اسم المستخدم غير صحيح');
+  void submit() {
+    if (!isLogin && name.text.trim().isEmpty) {
+      return toast(context, 'اكتب اسمك أولًا');
     }
-    if (takenNames.contains(user)) return toast(context, 'اسم المستخدم مستخدم');
-    final e = phoneError(dial, phone.text);
-    if (e != null) return toast(context, e);
-    if (password.text.length < 6) return toast(context, 'كلمة السر قصيرة');
-    FocusScope.of(context).unfocus();
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => OtpScreen(
-          fullNumber: fullPhone(dial, phone.text),
-          channel: channel,
-          myName: name.text.trim(),
-          myUsername: user,
-        ),
-      ),
+    if (phone.text.trim().isEmpty) {
+      return toast(context, 'اكتب رقم الهاتف');
+    }
+    if (password.text.length < 6) {
+      return toast(context, 'كلمة السر يجب ألا تقل عن 6 أحرف');
+    }
+    final userObj = UserAccount(
+      name: isLogin ? (name.text.trim().isEmpty ? 'مستخدم Shadow' : name.text.trim()) : name.text.trim(),
+      username: username.text.trim().replaceAll('@', '').isEmpty
+          ? 'shadow_user'
+          : username.text.trim().replaceAll('@', ''),
+      phone: phone.text.trim(),
     );
-  }
-
-  void login() {
-    if (identifier.text.trim().isEmpty) return toast(context, 'أدخل الرقم أو اسم المستخدم');
-    if (loginPassword.text.length < 6) return toast(context, 'كلمة السر قصيرة');
-    FocusScope.of(context).unfocus();
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => HomeScreen(
-          myName: 'أنا',
-          myUsername: identifier.text.trim().replaceAll('@', ''),
-          myNumber: identifier.text.trim(),
-        ),
-      ),
-      (_) => false,
-    );
-  }
-
-  Widget passField(TextEditingController c, String hint) => TextField(
-        controller: c,
-        obscureText: !showPass,
-        style: TextStyle(color: context.fg),
-        decoration: fieldDec(context, hint, icon: Icons.lock_outline_rounded).copyWith(
-          suffixIcon: IconButton(
-            onPressed: () => setState(() => showPass = !showPass),
-            icon: Icon(
-              showPass ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-              color: context.sub,
-              size: 21,
-            ),
-          ),
-        ),
+    if (isLogin) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => HomeScreen(initialAccount: userObj)),
       );
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => OtpScreen(account: userObj)),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final kb = MediaQuery.of(context).viewInsets.bottom;
     return Scaffold(
       body: Stack(children: [
         const Positioned.fill(child: Bg()),
         SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 28),
-            child: Column(children: [
-              const SizedBox(height: 26),
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOutCubic,
-                width: kb > 0 ? 84 : 124,
-                height: kb > 0 ? 84 : 124,
-                child: const PlaneLogo(size: 124),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Shadow Chat',
-                style: TextStyle(
-                  fontSize: 16,
-                  letterSpacing: 3.5,
-                  fontWeight: FontWeight.w300,
-                  color: context.fg,
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 20),
+              child: Column(children: [
+                const PlaneLogo(size: 100),
+                const SizedBox(height: 16),
+                Text(
+                  'Shadow Chat',
+                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: context.fg),
                 ),
-              ),
-              const SizedBox(height: 24),
-              Glass(
-                radius: 24,
-                padding: const EdgeInsets.all(5),
-                child: Row(children: [
-                  for (final entry in [(true, 'إنشاء حساب'), (false, 'تسجيل دخول')])
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => setState(() => isRegister = entry.$1),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 280),
-                          padding: const EdgeInsets.symmetric(vertical: 11),
-                          decoration: BoxDecoration(
-                            gradient: isRegister == entry.$1
-                                ? LinearGradient(colors: [primary, accentSoft])
-                                : null,
-                            color: isRegister == entry.$1 ? null : Colors.transparent,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            entry.$2,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: isRegister == entry.$1 ? Colors.white : context.sub,
-                            ),
+                const SizedBox(height: 6),
+                Text(
+                  isLogin ? 'سجّل الدخول للمتابعة' : 'أنشئ حسابك الجديد',
+                  style: TextStyle(color: context.sub, fontSize: 14),
+                ),
+                const SizedBox(height: 24),
+                Glass(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(children: [
+                    if (!isLogin) ...[
+                      TextField(
+                        controller: name,
+                        style: TextStyle(color: context.fg),
+                        decoration: fieldDec(context, 'الاسم الكامل', icon: Icons.person_outline_rounded),
+                      ),
+                      const SizedBox(height: 12),
+                      UsernameField(controller: username),
+                      const SizedBox(height: 12),
+                    ],
+                    TextField(
+                      controller: phone,
+                      keyboardType: TextInputType.phone,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(color: context.fg),
+                      decoration: fieldDec(context, '+2010...', icon: Icons.phone_outlined),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: password,
+                      obscureText: obscure,
+                      style: TextStyle(color: context.fg),
+                      decoration: fieldDec(
+                        context,
+                        'كلمة السر',
+                        icon: Icons.lock_outline_rounded,
+                      ).copyWith(
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => obscure = !obscure),
+                          icon: Icon(
+                            obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                            color: context.sub,
+                            size: 20,
                           ),
                         ),
                       ),
                     ),
-                ]),
-              ),
-              const SizedBox(height: 18),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                child: isRegister
-                    ? Column(key: const ValueKey('r'), children: [
-                        TextField(
-                          controller: name,
-                          style: TextStyle(color: context.fg),
-                          decoration: fieldDec(context, 'الاسم', icon: Icons.person_outline_rounded),
-                        ),
-                        const SizedBox(height: 12),
-                        UsernameField(controller: username),
-                        const SizedBox(height: 12),
-                        PhoneField(
-                          controller: phone,
-                          dial: dial,
-                          onDial: (v) => setState(() => dial = v),
-                        ),
-                        const SizedBox(height: 12),
-                        passField(password, 'كلمة السر'),
-                        const SizedBox(height: 20),
-                        primaryButton('إرسال الرمز عبر واتساب', () => register('واتساب')),
-                        const SizedBox(height: 10),
-                        ghostButton(context, 'التأكيد عبر تيليجرام', () => register('تيليجرام')),
-                        const SizedBox(height: 14),
-                        Text(
-                          'بالمتابعة فإنك توافق على شروط الاستخدام وسياسة الخصوصية',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: context.sub, fontSize: 12),
-                        ),
-                      ])
-                    : Column(key: const ValueKey('l'), children: [
-                        TextField(
-                          controller: identifier,
-                          style: TextStyle(color: context.fg),
-                          decoration: fieldDec(
-                            context,
-                            'رقم الهاتف أو اسم المستخدم',
-                            icon: Icons.alternate_email_rounded,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        passField(loginPassword, 'كلمة السر'),
-                        const SizedBox(height: 20),
-                        primaryButton('تسجيل الدخول', login),
-                        const SizedBox(height: 10),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => const ForgotScreen()),
-                          ),
-                          child: Text('هل نسيت كلمة السر؟', style: TextStyle(color: primary)),
-                        ),
-                      ]),
-              ),
-              SizedBox(height: kb > 0 ? 24 : 84),
-            ]),
-          ),
-        ),
-        if (kb == 0)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 46,
-            child: Text(
-              '®𝑏𝑦 𝑑𝑒𝑣 𝗞𝗜𝗥𝗔',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: context.sub, letterSpacing: 3, fontSize: 12),
+                    const SizedBox(height: 18),
+                    primaryButton(isLogin ? 'دخول' : 'إنشاء حساب', submit),
+                    if (isLogin) ...[
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: () => showForgotPasswordDialog(context),
+                        child: Text('نسيت كلمة السر؟', style: TextStyle(color: primary)),
+                      ),
+                    ],
+                  ]),
+                ),
+                const SizedBox(height: 14),
+                TextButton(
+                  onPressed: () => setState(() => isLogin = !isLogin),
+                  child: Text(
+                    isLogin ? 'ليس لديك حساب؟ أنشئ حسابًا' : 'لديك حساب بالفعل؟ سجّل الدخول',
+                    style: TextStyle(color: primary, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ]),
             ),
           ),
+        ),
       ]),
     );
   }
 }
 
-class ForgotScreen extends StatefulWidget {
-  const ForgotScreen({super.key});
-  @override
-  State<ForgotScreen> createState() => _ForgotState();
-}
-
-class _ForgotState extends State<ForgotScreen> {
-  String dial = '+20';
-  final phone = TextEditingController();
-  void send(String channel) {
-    final e = phoneError(dial, phone.text);
-    if (e != null) return toast(context, e);
-    FocusScope.of(context).unfocus();
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => OtpScreen(
-          fullNumber: fullPhone(dial, phone.text),
-          channel: channel,
-          myName: '',
-          myUsername: '',
-          isReset: true,
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Stack(children: [
-          const Positioned.fill(child: Bg()),
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: Column(children: [
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: Icon(Icons.arrow_back_rounded, color: context.fg),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                const PlaneLogo(size: 110),
-                const SizedBox(height: 20),
-                Text(
-                  'استعادة كلمة السر',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: context.fg),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'اكتب رقمك وسيصلك رمز، وبعده تختار كلمة سر جديدة',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: context.sub, fontSize: 14),
-                ),
-                const SizedBox(height: 28),
-                PhoneField(
-                  controller: phone,
-                  dial: dial,
-                  onDial: (v) => setState(() => dial = v),
-                ),
-                const SizedBox(height: 18),
-                primaryButton('إرسال الرمز عبر واتساب', () => send('واتساب')),
-                const SizedBox(height: 10),
-                ghostButton(context, 'إرسال الرمز عبر تيليجرام', () => send('تيليجرام')),
-              ]),
-            ),
-          ),
-        ]),
-      );
-}
-
-class ResetPasswordScreen extends StatefulWidget {
-  const ResetPasswordScreen({super.key});
-  @override
-  State<ResetPasswordScreen> createState() => _ResetState();
-}
-
-class _ResetState extends State<ResetPasswordScreen> {
-  final password = TextEditingController(), confirm = TextEditingController();
-  bool show = false;
-  Widget field(TextEditingController c, String hint) => TextField(
-        controller: c,
-        obscureText: !show,
-        style: TextStyle(color: context.fg),
-        decoration: fieldDec(context, hint, icon: Icons.lock_outline_rounded).copyWith(
-          suffixIcon: IconButton(
-            onPressed: () => setState(() => show = !show),
-            icon: Icon(
-              show ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-              color: context.sub,
-              size: 21,
-            ),
-          ),
-        ),
-      );
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Stack(children: [
-          const Positioned.fill(child: Bg()),
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: Column(children: [
-                const SizedBox(height: 50),
-                const PlaneLogo(size: 110),
-                const SizedBox(height: 20),
-                Text(
-                  'كلمة سر جديدة',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: context.fg),
-                ),
-                const SizedBox(height: 28),
-                field(password, 'كلمة السر الجديدة'),
-                const SizedBox(height: 12),
-                field(confirm, 'تأكيد كلمة السر'),
-                const SizedBox(height: 20),
-                primaryButton('حفظ وتسجيل الدخول', () {
-                  if (password.text.length < 6) return toast(context, 'كلمة السر قصيرة');
-                  if (password.text != confirm.text) {
-                    return toast(context, 'كلمتا السر غير متطابقتين');
-                  }
-                  Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (_) => const AuthScreen()),
-                    (_) => false,
-                  );
-                }),
-              ]),
-            ),
-          ),
-        ]),
-      );
-}
-
 class OtpScreen extends StatefulWidget {
-  final String fullNumber, channel, myName, myUsername;
-  final bool isReset;
-  const OtpScreen({
-    super.key,
-    required this.fullNumber,
-    required this.channel,
-    required this.myName,
-    required this.myUsername,
-    this.isReset = false,
-  });
+  final UserAccount account;
+  const OtpScreen({super.key, required this.account});
   @override
   State<OtpScreen> createState() => _OtpState();
 }
 
 class _OtpState extends State<OtpScreen> {
-  final boxes = List.generate(6, (_) => TextEditingController());
-  final nodes = List.generate(6, (_) => FocusNode());
-  int seconds = 60;
-  Timer? timer;
-  @override
-  void initState() {
-    super.initState();
-    timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (seconds == 0) {
-        t.cancel();
-      } else {
-        setState(() => seconds--);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    timer?.cancel();
-    super.dispose();
-  }
+  final code = TextEditingController();
 
   void verify() {
-    if (boxes.map((b) => b.text).join().length < 6) return toast(context, 'الرمز ناقص');
-    if (widget.isReset) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const ResetPasswordScreen()),
-      );
-      return;
-    }
+    if (code.text.trim().length < 4) return toast(context, 'أدخل رمز التأكيد');
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => HomeScreen(
-          myName: widget.myName,
-          myUsername: widget.myUsername,
-          myNumber: widget.fullNumber,
-        ),
-      ),
+      MaterialPageRoute(builder: (_) => HomeScreen(initialAccount: widget.account)),
       (_) => false,
     );
   }
@@ -1209,8 +721,8 @@ class _OtpState extends State<OtpScreen> {
         body: Stack(children: [
           const Positioned.fill(child: Bg()),
           SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
               child: Column(children: [
                 Align(
                   alignment: AlignmentDirectional.centerStart,
@@ -1219,218 +731,42 @@ class _OtpState extends State<OtpScreen> {
                     icon: Icon(Icons.arrow_back_rounded, color: context.fg),
                   ),
                 ),
-                const SizedBox(height: 12),
-                const PlaneLogo(size: 100),
+                const SizedBox(height: 30),
+                const PlaneLogo(size: 90),
                 const SizedBox(height: 20),
                 Text(
-                  'أُرسل الرمز عبر ${widget.channel}',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: context.fg),
+                  'تأكيد الحساب',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: context.fg),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  widget.fullNumber,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(color: context.sub, fontSize: 15),
+                  'أدخل رمز التحقق المرسل إلى ${widget.account.phone}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.sub, fontSize: 13.5),
                 ),
-                const SizedBox(height: 32),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: List.generate(
-                      6,
-                      (i) => SizedBox(
-                        width: 48,
-                        height: 58,
-                        child: TextField(
-                          controller: boxes[i],
-                          focusNode: nodes[i],
-                          autofocus: i == 0,
-                          keyboardType: TextInputType.number,
-                          textAlign: TextAlign.center,
-                          maxLength: 1,
-                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                          style: TextStyle(
-                            fontSize: 23,
-                            fontWeight: FontWeight.bold,
-                            color: context.fg,
-                          ),
-                          decoration: InputDecoration(
-                            counterText: '',
-                            filled: true,
-                            fillColor: context.fill,
-                            contentPadding: EdgeInsets.zero,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide(color: context.line),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide(color: context.line),
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide(color: primary),
-                            ),
-                          ),
-                          onChanged: (v) {
-                            if (v.isNotEmpty && i < 5) nodes[i + 1].requestFocus();
-                            if (v.isEmpty && i > 0) nodes[i - 1].requestFocus();
-                            if (boxes.every((b) => b.text.isNotEmpty)) verify();
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
+                const SizedBox(height: 24),
+                TextField(
+                  controller: code,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: context.fg, fontSize: 20, letterSpacing: 6),
+                  decoration: fieldDec(context, '••••••'),
                 ),
-                const SizedBox(height: 26),
-                primaryButton('تأكيد', verify),
-                const SizedBox(height: 16),
-                GestureDetector(
-                  onTap: seconds == 0
-                      ? () {
-                          setState(() => seconds = 60);
-                          toast(context, 'أُعيد إرسال الرمز');
-                        }
-                      : null,
-                  child: Text(
-                    seconds > 0
-                        ? 'إعادة الإرسال بعد $seconds ثانية'
-                        : 'لم يصلك الرمز؟ إعادة الإرسال',
-                    style: TextStyle(color: seconds > 0 ? context.sub : primary),
-                  ),
-                ),
-                const SizedBox(height: 40),
+                const SizedBox(height: 18),
+                primaryButton('تأكيد ودخول', verify),
               ]),
             ),
           ),
         ]),
       );
 }
+// ==========================================
+// 5. الشاشة الرئيسية وتعدد الحسابات والإعدادات
+// ==========================================
 
-enum ChatType { direct, group, channel }
-
-class ChatItem {
-  final String name, slug, members;
-  String last, time, inviteCode;
-  int unread, bgIndex;
-  bool online, pinned, muted, joined, blocked, isPublic, linkEnabled;
-  bool smartMod, leftGroup = false, reactionsEnabled = true, adminsOnly = false;
-  String smartLevel;
-  final bool verified, owner, ai;
-  final ChatType type;
-  final String createdAt;
-  String myRole;
-  List<(String, String)> memberList;
-  ChatItem(
-    this.name,
-    this.last,
-    this.time, {
-    this.slug = '',
-    this.unread = 0,
-    this.online = false,
-    this.pinned = false,
-    this.muted = false,
-    this.joined = true,
-    this.blocked = false,
-    this.isPublic = true,
-    this.linkEnabled = true,
-    this.verified = false,
-    this.owner = false,
-    this.ai = false,
-    this.bgIndex = 0,
-    this.smartMod = false,
-    this.smartLevel = 'متوسط',
-    this.type = ChatType.direct,
-    this.members = '',
-    this.createdAt = '16 ديسمبر 2026',
-    this.myRole = 'عضو',
-    List<(String, String)>? memberList,
-  })  : inviteCode = randomCode(),
-        memberList = memberList ?? [];
-
-  bool get canPostInChannel => type == ChatType.channel && (owner || myRole == 'المالك' || myRole == 'مشرف');
-  bool get isStaff => owner || myRole == 'المالك' || myRole == 'مشرف';
-
-  String get link {
-    if (type == ChatType.group) return 'https://shadow.chat/g/${isPublic ? slug : inviteCode}';
-    if (type == ChatType.channel) return 'https://shadow.chat/c/${isPublic ? slug : inviteCode}';
-    return 'https://shadow.chat/u/$inviteCode';
-  }
-}
-
-const chatBackgrounds = <(String, List<Color>, IconData)>[
-  ('الافتراضية', [Color(0xFF151E33), Color(0xFF0B1220)], Icons.auto_awesome_outlined),
-  ('نجوم', [Color(0xFF1B2340), Color(0xFF0D1226)], Icons.star_outline_rounded),
-  ('دوائر', [Color(0xFF1E1B3A), Color(0xFF100E24)], Icons.bubble_chart_outlined),
-  ('موجات', [Color(0xFF14263E), Color(0xFF0A1626)], Icons.waves_rounded),
-  ('بنفسجي', [Color(0xFF261B45), Color(0xFF140F2A)], Icons.nightlight_outlined),
-  ('شبكة', [Color(0xFF16203A), Color(0xFF0B1120)], Icons.grid_view_rounded),
-];
-
-class Story {
-  final String name;
-  final List<String> items;
-  final bool mine;
-  int viewers;
-  Story(this.name, this.items, {this.mine = false, this.viewers = 0});
-}
-
-final stories = <Story>[
-  Story('حالتي', [], mine: true, viewers: 0),
-];
-
-void reportSheet(BuildContext context, String what) {
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: context.card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-    ),
-    builder: (_) => SafeArea(
-      child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const SizedBox(height: 16),
-          Text(
-            'إبلاغ عن $what',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.fg),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'سيصل للإدارة، ولن يظهر اسمك',
-            style: TextStyle(color: context.sub, fontSize: 13),
-          ),
-          const SizedBox(height: 10),
-          for (final reason in [
-            'إساءة أو تنمر',
-            'رسائل مزعجة أو إعلانات',
-            'محتوى خطر',
-            'انتحال شخصية',
-            'سبب آخر',
-          ])
-            ListTile(
-              leading: modernIcon(Icons.flag_outlined, size: 32),
-              title: Text(reason, style: TextStyle(color: context.fg)),
-              onTap: () {
-                Navigator.pop(context);
-                toast(context, 'تم إرسال البلاغ للإدارة');
-              },
-            ),
-          const SizedBox(height: 12),
-        ]),
-      ),
-    ),
-  );
-}
 class HomeScreen extends StatefulWidget {
-  final String myName, myUsername, myNumber;
-  const HomeScreen({
-    super.key,
-    required this.myName,
-    required this.myUsername,
-    required this.myNumber,
-  });
+  final UserAccount initialAccount;
+  const HomeScreen({super.key, required this.initialAccount});
   @override
   State<HomeScreen> createState() => _HomeState();
 }
@@ -1441,14 +777,22 @@ class _HomeState extends State<HomeScreen> {
   bool offlineMode = false, notifications = true, readReceipts = true;
   bool myLinkEnabled = true, searchByUsername = true;
   bool searchByPhone = true, hidePhone = false;
-  bool aiEnabled = true, appLock = false, secondAccount = false;
+  bool aiEnabled = true, appLock = false;
   String lockType = 'رقم سري';
   String myCode = randomCode();
-  String bio = 'مرحبًا، أنا أستخدم Shadow Chat';
-  String bioDuration = 'دائمة';
   String lastSeenWho = 'الكل', photoWho = 'الكل', addMeWho = 'جهات اتصالي';
 
+  late final List<UserAccount> accounts;
+  int activeAccountIndex = 0;
+  UserAccount get me => accounts[activeAccountIndex];
+
   final chats = <ChatItem>[];
+
+  @override
+  void initState() {
+    super.initState();
+    accounts = [widget.initialAccount];
+  }
 
   List<ChatItem> get visibleChats {
     var list = chats.where((c) => c.type != ChatType.channel && c.name.contains(query)).toList();
@@ -1461,7 +805,7 @@ class _HomeState extends State<HomeScreen> {
   List<ChatItem> get channels => chats.where((c) => c.type == ChatType.channel).toList();
 
   void openChat(ChatItem c) => Navigator.of(context)
-      .push(MaterialPageRoute(builder: (_) => ChatScreen(item: c)))
+      .push(MaterialPageRoute(builder: (_) => ChatScreen(item: c, senderName: me.name)))
       .then((_) => setState(() {}));
 
   void sheet(Widget child) => showModalBottomSheet(
@@ -1478,6 +822,464 @@ class _HomeState extends State<HomeScreen> {
           ),
         ),
       );
+
+  void _addSecondAccountSheet() {
+    final nCtrl = TextEditingController();
+    final uCtrl = TextEditingController();
+    final pCtrl = TextEditingController();
+    sheet(Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'إضافة حساب آخر',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.fg),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: nCtrl,
+            style: TextStyle(color: context.fg),
+            decoration: fieldDec(context, 'الاسم الكامل', icon: Icons.person_outline_rounded),
+          ),
+          const SizedBox(height: 10),
+          UsernameField(controller: uCtrl),
+          const SizedBox(height: 10),
+          TextField(
+            controller: pCtrl,
+            keyboardType: TextInputType.phone,
+            textDirection: TextDirection.ltr,
+            style: TextStyle(color: context.fg),
+            decoration: fieldDec(context, '+2010...', icon: Icons.phone_outlined),
+          ),
+          const SizedBox(height: 16),
+          primaryButton('إضافة والتبديل للحساب', () {
+            if (nCtrl.text.trim().isEmpty || pCtrl.text.trim().isEmpty) {
+              return toast(context, 'أدخل الاسم ورقم الهاتف');
+            }
+            setState(() {
+              accounts.add(UserAccount(
+                name: nCtrl.text.trim(),
+                username: uCtrl.text.trim().replaceAll('@', '').isEmpty
+                    ? 'account_${accounts.length + 1}'
+                    : uCtrl.text.trim().replaceAll('@', ''),
+                phone: pCtrl.text.trim(),
+              ));
+              activeAccountIndex = accounts.length - 1;
+            });
+            Navigator.pop(context);
+            toast(context, 'تم التبديل إلى ${me.name}');
+          }),
+        ],
+      ),
+    ));
+  }
+
+  void _switchAccountSheet() {
+    sheet(Column(mainAxisSize: MainAxisSize.min, children: [
+      const SizedBox(height: 14),
+      Text(
+        'الحسابات على الجهاز',
+        style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.fg),
+      ),
+      const SizedBox(height: 8),
+      for (int i = 0; i < accounts.length; i++)
+        ListTile(
+          leading: roundAvatar(
+            context,
+            size: 42,
+            child: Text(
+              initialOf(accounts[i].name),
+              style: TextStyle(color: primary, fontWeight: FontWeight.bold),
+            ),
+          ),
+          title: Text(accounts[i].name, style: TextStyle(color: context.fg)),
+          subtitle: Text(
+            '@${accounts[i].username} · ${accounts[i].phone}',
+            textDirection: TextDirection.ltr,
+            style: TextStyle(color: context.sub, fontSize: 12),
+          ),
+          trailing: i == activeAccountIndex
+              ? Icon(Icons.check_circle_rounded, color: primary)
+              : null,
+          onTap: () {
+            setState(() => activeAccountIndex = i);
+            Navigator.pop(context);
+            toast(context, 'تم التبديل إلى ${me.name}');
+          },
+        ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+        child: ghostButton(context, 'إضافة حساب آخر', () {
+          Navigator.pop(context);
+          _addSecondAccountSheet();
+        }),
+      ),
+    ]));
+  }
+
+  void _openSavedMessagesPage() {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => StatefulBuilder(
+        builder: (context, setLocal) => Scaffold(
+          body: Stack(children: [
+            const Positioned.fill(child: Bg()),
+            SafeArea(
+              child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                  child: Row(children: [
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: Icon(Icons.arrow_back_rounded, color: context.fg),
+                    ),
+                    Text(
+                      'الرسائل المحفوظة',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.fg),
+                    ),
+                  ]),
+                ),
+                Expanded(
+                  child: globalSavedMessages.isEmpty
+                      ? Center(
+                          child: Text(
+                            'لا توجد رسائل محفوظة بعد',
+                            style: TextStyle(color: context.sub, fontSize: 14),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(14),
+                          itemCount: globalSavedMessages.length,
+                          itemBuilder: (_, i) {
+                            final entry = globalSavedMessages[i];
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Glass(
+                                radius: 18,
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(children: [
+                                      Text(
+                                        entry.chatName,
+                                        style: TextStyle(
+                                          color: primary,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      Text(
+                                        entry.message.time,
+                                        style: TextStyle(color: context.sub, fontSize: 11),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                                        color: Colors.redAccent,
+                                        onPressed: () {
+                                          entry.message.saved = false;
+                                          globalSavedMessages.removeAt(i);
+                                          setLocal(() {});
+                                          setState(() {});
+                                        },
+                                      ),
+                                    ]),
+                                    Text(
+                                      entry.message.text,
+                                      style: TextStyle(color: context.fg, fontSize: 14.5),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    ));
+  }
+
+  void _openBlockedUsersPage() {
+    final blockedChats = chats.where((c) => c.blocked).toList();
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => StatefulBuilder(
+        builder: (context, setLocal) => Scaffold(
+          body: Stack(children: [
+            const Positioned.fill(child: Bg()),
+            SafeArea(
+              child: Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                  child: Row(children: [
+                    IconButton(
+                      onPressed: () => Navigator.pop(context),
+                      icon: Icon(Icons.arrow_back_rounded, color: context.fg),
+                    ),
+                    Text(
+                      'المحظورون',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.fg),
+                    ),
+                  ]),
+                ),
+                Expanded(
+                  child: blockedChats.isEmpty
+                      ? Center(
+                          child: Text(
+                            'لا يوجد مستخدمون محظورون',
+                            style: TextStyle(color: context.sub, fontSize: 14),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.all(14),
+                          itemCount: blockedChats.length,
+                          itemBuilder: (_, i) {
+                            final b = blockedChats[i];
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: Glass(
+                                radius: 18,
+                                child: ListTile(
+                                  leading: roundAvatar(
+                                    context,
+                                    size: 42,
+                                    child: Text(
+                                      initialOf(b.name),
+                                      style: TextStyle(color: primary, fontWeight: FontWeight.bold),
+                                    ),
+                                  ),
+                                  title: Text(b.name, style: TextStyle(color: context.fg)),
+                                  subtitle: Text(
+                                    '@${b.slug}',
+                                    textDirection: TextDirection.ltr,
+                                    style: TextStyle(color: context.sub, fontSize: 12),
+                                  ),
+                                  trailing: TextButton(
+                                    onPressed: () {
+                                      b.blocked = false;
+                                      blockedChats.removeAt(i);
+                                      setLocal(() {});
+                                      setState(() {});
+                                      toast(context, 'تم إلغاء الحظر');
+                                    },
+                                    child: Text('إلغاء الحظر', style: TextStyle(color: primary)),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    ));
+  }
+
+  void _openStorageAndHelpSheet({required bool isStorage}) {
+    sheet(Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isStorage ? 'التخزين والبيانات' : 'المساعدة والدعم',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.fg),
+          ),
+          const SizedBox(height: 14),
+          if (isStorage) ...[
+            Text('عدد المحادثات والقنوات: ${chats.length}', style: TextStyle(color: context.fg)),
+            const SizedBox(height: 6),
+            Text(
+              'الرسائل المحفوظة: ${globalSavedMessages.length}',
+              style: TextStyle(color: context.fg),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'الحالات الحالية: ${stories.fold<int>(0, (acc, s) => acc + s.items.length)}',
+              style: TextStyle(color: context.fg),
+            ),
+            const SizedBox(height: 16),
+            ghostButton(context, 'مسح الرسائل المحفوظة', () {
+              setState(() {
+                for (final e in globalSavedMessages) {
+                  e.message.saved = false;
+                }
+                globalSavedMessages.clear();
+              });
+              Navigator.pop(context);
+              toast(context, 'تم مسح الرسائل المحفوظة');
+            }),
+          ] else ...[
+            Text(
+              '• لنشر استطلاع رأي أو اختبار أو سؤال، افتح قناة أو مجموعة تكون فيها مالكًا أو مشرفًا ثم اضغط على (+).',
+              style: TextStyle(color: context.fg, fontSize: 13.5),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '• من قسم «حالتي» في القنوات يمكنك نشر حالة نصية أو صورة أو فيديو.',
+              style: TextStyle(color: context.fg, fontSize: 13.5),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '• ربط السيرفر الحقيقي والإشعارات والرسائل النصية/البصمة من النظام يمكن إضافته في الخطوة القادمة.',
+              style: TextStyle(color: context.sub, fontSize: 12.5),
+            ),
+            const SizedBox(height: 16),
+            primaryButton('حسنًا', () => Navigator.pop(context)),
+          ],
+        ],
+      ),
+    ));
+  }
+
+  void _addStorySheet() {
+    StoryMediaType mediaType = StoryMediaType.text;
+    Color selectedBg = const Color(0xFF1E1B4B);
+    int duration = 10;
+    final contentCtrl = TextEditingController();
+    const palette = [
+      Color(0xFF1E1B4B),
+      Color(0xFF0F2940),
+      Color(0xFF0F3329),
+      Color(0xFF3B1228),
+      Color(0xFF272013),
+    ];
+
+    sheet(StatefulBuilder(
+      builder: (context, setLocal) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'إضافة حالة جديدة',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.fg),
+            ),
+            const SizedBox(height: 12),
+            Row(children: [
+              for (final item in [
+                (StoryMediaType.text, 'نص', Icons.text_fields_rounded),
+                (StoryMediaType.image, 'صورة', Icons.image_outlined),
+                (StoryMediaType.video, 'فيديو', Icons.videocam_outlined),
+              ])
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: GestureDetector(
+                      onTap: () => setLocal(() => mediaType = item.$1),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        decoration: BoxDecoration(
+                          gradient: mediaType == item.$1
+                              ? LinearGradient(colors: [primary, accentSoft])
+                              : null,
+                          color: mediaType == item.$1 ? null : context.fill,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: mediaType == item.$1 ? Colors.transparent : context.line,
+                          ),
+                        ),
+                        child: Column(children: [
+                          Icon(
+                            item.$3,
+                            size: 20,
+                            color: mediaType == item.$1 ? Colors.white : context.sub,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            item.$2,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: mediaType == item.$1 ? Colors.white : context.fg,
+                            ),
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            TextField(
+              controller: contentCtrl,
+              maxLines: 2,
+              style: TextStyle(color: context.fg),
+              decoration: fieldDec(
+                context,
+                mediaType == StoryMediaType.text
+                    ? 'اكتب نص الحالة...'
+                    : mediaType == StoryMediaType.image
+                        ? 'اكتب عنوان أو وصف الصورة...'
+                        : 'اكتب عنوان أو وصف الفيديو...',
+              ),
+            ),
+            if (mediaType == StoryMediaType.video) ...[
+              const SizedBox(height: 8),
+              Row(children: [
+                Text('مدة الفيديو: $duration ثانية', style: TextStyle(color: context.sub, fontSize: 12.5)),
+                Expanded(
+                  child: Slider(
+                    value: duration.toDouble(),
+                    min: 3,
+                    max: 60,
+                    activeColor: primary,
+                    onChanged: (v) => setLocal(() => duration = v.round()),
+                  ),
+                ),
+              ]),
+            ],
+            const SizedBox(height: 8),
+            Text('لون الخلفية', style: TextStyle(color: context.sub, fontSize: 12.5)),
+            const SizedBox(height: 8),
+            Row(children: [
+              for (final col in palette)
+                GestureDetector(
+                  onTap: () => setLocal(() => selectedBg = col),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    margin: const EdgeInsets.only(left: 10),
+                    decoration: BoxDecoration(
+                      color: col,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: selectedBg == col ? Colors.white : Colors.white24,
+                        width: selectedBg == col ? 2.5 : 1,
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+            const SizedBox(height: 16),
+            primaryButton('نشر الحالة', () {
+              final text = contentCtrl.text.trim();
+              if (text.isEmpty) return toast(context, 'أدخل محتوى الحالة أولًا');
+              setState(() {
+                stories.first.items.add(StoryItem(
+                  type: mediaType,
+                  content: text,
+                  bgColor: selectedBg,
+                  durationSeconds: duration,
+                ));
+              });
+              Navigator.pop(context);
+              toast(context, 'تم نشر الحالة');
+            }),
+          ],
+        ),
+      ),
+    ));
+  }
 
   void createMenu() {
     sheet(Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1769,15 +1571,13 @@ class _HomeState extends State<HomeScreen> {
           ),
           const Spacer(),
           GestureDetector(
-            onLongPress: () => toast(
-              context,
-              secondAccount ? 'تبديل الحساب' : 'أضف حسابًا آخر من الإعدادات',
-            ),
+            onTap: accounts.length > 1 ? _switchAccountSheet : null,
+            onLongPress: _switchAccountSheet,
             child: roundAvatar(
               context,
               size: 38,
               child: Text(
-                initialOf(profileName.isEmpty ? widget.myName : profileName),
+                initialOf(me.name),
                 style: TextStyle(color: primary, fontWeight: FontWeight.bold),
               ),
             ),
@@ -1786,7 +1586,7 @@ class _HomeState extends State<HomeScreen> {
       );
 
   Widget _storiesRow() => SizedBox(
-        height: 106,
+        height: 108,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
@@ -1795,9 +1595,21 @@ class _HomeState extends State<HomeScreen> {
           itemBuilder: (_, i) {
             final s = stories[i];
             return GestureDetector(
-              onTap: () => Navigator.of(context)
-                  .push(MaterialPageRoute(builder: (_) => StoryViewer(story: s)))
-                  .then((_) => setState(() {})),
+              onTap: () {
+                if (s.mine && s.items.isEmpty) {
+                  _addStorySheet();
+                  return;
+                }
+                Navigator.of(context)
+                    .push(MaterialPageRoute(
+                      builder: (_) => StoryViewer(
+                        story: s,
+                        onAddNew: s.mine ? _addStorySheet : null,
+                      ),
+                    ))
+                    .then((_) => setState(() {}));
+              },
+              onLongPress: s.mine ? _addStorySheet : null,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Container(
                   padding: const EdgeInsets.all(2.5),
@@ -1813,7 +1625,7 @@ class _HomeState extends State<HomeScreen> {
                         context,
                         size: 52,
                         child: Text(
-                          initialOf(s.mine ? widget.myName : s.name),
+                          initialOf(s.mine ? me.name : s.name),
                           style: TextStyle(
                             color: primary,
                             fontSize: 20,
@@ -1825,14 +1637,17 @@ class _HomeState extends State<HomeScreen> {
                         Positioned(
                           bottom: 0,
                           left: 0,
-                          child: Container(
-                            width: 18,
-                            height: 18,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(colors: [primary, accentSoft]),
-                              shape: BoxShape.circle,
+                          child: GestureDetector(
+                            onTap: _addStorySheet,
+                            child: Container(
+                              width: 19,
+                              height: 19,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(colors: [primary, accentSoft]),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.add_rounded, size: 13, color: Colors.white),
                             ),
-                            child: const Icon(Icons.add_rounded, size: 13, color: Colors.white),
                           ),
                         ),
                     ]),
@@ -1840,7 +1655,7 @@ class _HomeState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  s.mine ? 'حالتي' : s.name,
+                  s.mine ? (s.items.isEmpty ? 'أضف حالة' : 'حالتي') : s.name,
                   style: TextStyle(fontSize: 12, color: context.fg),
                 ),
               ]),
@@ -1950,10 +1765,18 @@ class _HomeState extends State<HomeScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
-              child: Text(
-                'الحالات',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: context.fg),
-              ),
+              child: Row(children: [
+                Text(
+                  'الحالات',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: context.fg),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: _addStorySheet,
+                  icon: Icon(Icons.add_circle_outline_rounded, size: 17, color: primary),
+                  label: Text('حالة جديدة', style: TextStyle(color: primary, fontSize: 12.5)),
+                ),
+              ]),
             ),
             _storiesRow(),
             Padding(
@@ -2310,11 +2133,13 @@ class _HomeState extends State<HomeScreen> {
   }
 
   void _editProfile() {
-    if (profileName.isEmpty) profileName = widget.myName;
-    if (profileUsername.isEmpty) profileUsername = widget.myUsername;
-    final bioController = TextEditingController(text: bio);
-    final nameController = TextEditingController(text: profileName);
-    final userController = TextEditingController(text: profileUsername);
+    final bioController = TextEditingController(text: me.bio);
+    final nameController = TextEditingController(text: me.name);
+    final userController = TextEditingController(text: me.username);
+    String localDuration = me.bioDuration;
+    bool localPhoto = me.hasPhoto;
+    bool localBanner = me.hasBanner;
+
     sheet(StatefulBuilder(
       builder: (context, setLocal) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
@@ -2330,8 +2155,8 @@ class _HomeState extends State<HomeScreen> {
             Row(children: [
               Expanded(
                 child: ghostButton(context, 'تغيير الصورة', () {
-                  setLocal(() => profileHasPhoto = true);
-                  toast(context, 'اختر صورة من المعرض');
+                  setLocal(() => localPhoto = true);
+                  toast(context, 'تم تحديث صورة الملف الشخصي');
                 }),
               ),
               const SizedBox(width: 10),
@@ -2339,7 +2164,7 @@ class _HomeState extends State<HomeScreen> {
                 child: ghostButton(
                   context,
                   'حذف الصورة',
-                  () => setLocal(() => profileHasPhoto = false),
+                  () => setLocal(() => localPhoto = false),
                 ),
               ),
             ]),
@@ -2347,8 +2172,8 @@ class _HomeState extends State<HomeScreen> {
             Row(children: [
               Expanded(
                 child: ghostButton(context, 'تغيير الغلاف', () {
-                  setLocal(() => profileHasBanner = true);
-                  toast(context, 'اختر صورة غلاف من المعرض');
+                  setLocal(() => localBanner = true);
+                  toast(context, 'تم تحديث صورة الغلاف');
                 }),
               ),
               const SizedBox(width: 10),
@@ -2356,7 +2181,7 @@ class _HomeState extends State<HomeScreen> {
                 child: ghostButton(
                   context,
                   'حذف الغلاف',
-                  () => setLocal(() => profileHasBanner = false),
+                  () => setLocal(() => localBanner = false),
                 ),
               ),
             ]),
@@ -2369,15 +2194,23 @@ class _HomeState extends State<HomeScreen> {
             const SizedBox(height: 10),
             TextField(
               controller: userController,
-              enabled: canChangeUsername,
+              enabled: me.canChangeUsername,
               style: TextStyle(color: context.fg),
               decoration: fieldDec(
                 context,
                 'اسم المستخدم',
                 icon: Icons.alternate_email_rounded,
+                prefixText: '@',
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 4),
+            Text(
+              me.canChangeUsername
+                  ? 'تبقى لك ${2 - me.usernameChangesThisMonth} من التغييرات هذا الشهر'
+                  : 'استنفدت تغييري هذا الشهر',
+              style: TextStyle(color: context.sub, fontSize: 11.5),
+            ),
+            const SizedBox(height: 12),
             TextField(
               controller: bioController,
               maxLength: 80,
@@ -2390,24 +2223,24 @@ class _HomeState extends State<HomeScreen> {
             Wrap(spacing: 8, children: [
               for (final d in ['يوم', 'أسبوع', 'شهر', 'دائمة'])
                 GestureDetector(
-                  onTap: () => setLocal(() => bioDuration = d),
+                  onTap: () => setLocal(() => localDuration = d),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     decoration: BoxDecoration(
-                      gradient: bioDuration == d
+                      gradient: localDuration == d
                           ? LinearGradient(colors: [primary, accentSoft])
                           : null,
-                      color: bioDuration == d ? null : context.fill,
+                      color: localDuration == d ? null : context.fill,
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                        color: bioDuration == d ? Colors.transparent : context.line,
+                        color: localDuration == d ? Colors.transparent : context.line,
                       ),
                     ),
                     child: Text(
                       d,
                       style: TextStyle(
                         fontSize: 13,
-                        color: bioDuration == d ? Colors.white : context.sub,
+                        color: localDuration == d ? Colors.white : context.sub,
                       ),
                     ),
                   ),
@@ -2415,13 +2248,17 @@ class _HomeState extends State<HomeScreen> {
             ]),
             const SizedBox(height: 18),
             primaryButton('حفظ', () {
+              final newName = nameController.text.trim();
+              final u = userController.text.trim().replaceAll('@', '');
               setState(() {
-                bio = bioController.text.trim();
-                profileName = nameController.text.trim();
-                final u = userController.text.trim().replaceAll('@', '');
-                if (u != profileUsername && canChangeUsername) {
-                  usernameChangesThisMonth++;
-                  profileUsername = u;
+                if (newName.isNotEmpty) me.name = newName;
+                me.bio = bioController.text.trim();
+                me.bioDuration = localDuration;
+                me.hasPhoto = localPhoto;
+                me.hasBanner = localBanner;
+                if (u.isNotEmpty && u != me.username && me.canChangeUsername) {
+                  me.usernameChangesThisMonth++;
+                  me.username = u;
                 }
               });
               Navigator.pop(context);
@@ -2464,8 +2301,8 @@ class _HomeState extends State<HomeScreen> {
         title: Text('حذف الحساب', style: TextStyle(color: context.fg)),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(
-            'إذا سجلت الدخول مرة أخرى خلال هذه الفترة، سيُلغى الحذف ويعود حسابك كما كان.',
-            style: TextStyle(color: context.sub, fontSize: 14),
+            'فترة السماح 30 يومًا قبل الحذف النهائي. إذا سجلت الدخول مرة أخرى خلال هذه الفترة، سيُلغى الحذف ويعود حسابك كما كان.',
+            style: TextStyle(color: context.sub, fontSize: 13.5),
           ),
           const SizedBox(height: 16),
           TextField(
@@ -2516,7 +2353,9 @@ class _HomeState extends State<HomeScreen> {
       builder: (context, setLocal) {
         final q = search.text.trim().toLowerCase();
         final people = chats
-            .where((c) => c.type == ChatType.direct && (q.isEmpty || c.name.toLowerCase().contains(q) || c.slug.toLowerCase().contains(q)))
+            .where((c) =>
+                c.type == ChatType.direct &&
+                (q.isEmpty || c.name.toLowerCase().contains(q) || c.slug.toLowerCase().contains(q)))
             .toList();
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
@@ -2540,14 +2379,27 @@ class _HomeState extends State<HomeScreen> {
             if (q.isNotEmpty)
               ListTile(
                 leading: modernIcon(Icons.person_search_outlined, size: 36),
-                title: Text('بحث عن "$q"', style: TextStyle(color: context.fg)),
+                title: Text('بدء محادثة مع "$q"', style: TextStyle(color: context.fg)),
                 subtitle: Text(
                   q.startsWith(RegExp(r'[0-9+]'))
                       ? 'سيتم البحث برقم الهاتف، وإن أخفاه صاحبه فلن يظهر'
-                      : 'سيتم البحث باسم المستخدم',
+                      : 'فتح محادثة مباشرة مع @${q.replaceAll('@', '')}',
                   style: TextStyle(color: context.sub, fontSize: 12),
                 ),
-                onTap: () => toast(context, 'جارٍ البحث عن $q'),
+                onTap: () {
+                  final cleanSlug = q.replaceAll('@', '');
+                  final newDirect = ChatItem(
+                    cleanSlug,
+                    'بدء محادثة',
+                    'الآن',
+                    slug: cleanSlug,
+                    type: ChatType.direct,
+                    online: true,
+                  );
+                  setState(() => chats.insert(0, newDirect));
+                  Navigator.pop(context);
+                  openChat(newDirect);
+                },
               ),
             if (people.isEmpty)
               Padding(
@@ -2582,7 +2434,7 @@ class _HomeState extends State<HomeScreen> {
             const SizedBox(height: 10),
             primaryButton(
               'إضافة جهة اتصال',
-              () => toast(context, 'اكتب اسم المستخدم أو رقم الهاتف في الأعلى للبحث'),
+              () => toast(context, 'اكتب اسم المستخدم أو رقم الهاتف في الأعلى للبدء'),
             ),
           ]),
         );
@@ -2618,7 +2470,7 @@ class _HomeState extends State<HomeScreen> {
               width: double.infinity,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: profileHasBanner
+                  colors: me.hasBanner
                       ? [const Color(0xFF050508), const Color(0xFF2A2F6B), primary, accentSoft]
                       : [context.fill, context.fill],
                 ),
@@ -2629,9 +2481,9 @@ class _HomeState extends State<HomeScreen> {
               child: roundAvatar(
                 context,
                 size: 80,
-                child: profileHasPhoto
+                child: me.hasPhoto
                     ? Text(
-                        initialOf(profileName.isEmpty ? widget.myName : profileName),
+                        initialOf(me.name),
                         style: TextStyle(color: primary, fontSize: 34, fontWeight: FontWeight.bold),
                       )
                     : Icon(Icons.person_outline_rounded, color: context.sub, size: 38),
@@ -2642,39 +2494,39 @@ class _HomeState extends State<HomeScreen> {
         const SizedBox(height: 50),
         Center(
           child: Text(
-            profileName.isEmpty ? widget.myName : profileName,
+            me.name,
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.fg),
           ),
         ),
-        if ((profileUsername.isEmpty ? widget.myUsername : profileUsername).isNotEmpty)
+        if (me.username.isNotEmpty)
           Center(
             child: Text(
-              '@${profileUsername.isEmpty ? widget.myUsername : profileUsername}',
+              '@${me.username}',
               textDirection: TextDirection.ltr,
               style: TextStyle(color: primary, fontSize: 13),
             ),
           ),
-        if (!hidePhone && widget.myNumber.isNotEmpty)
+        if (!hidePhone && me.phone.isNotEmpty)
           Center(
             child: Text(
-              widget.myNumber,
+              me.phone,
               textDirection: TextDirection.ltr,
               style: TextStyle(color: context.sub, fontSize: 12),
             ),
           ),
-        if (bio.isNotEmpty) ...[
+        if (me.bio.isNotEmpty) ...[
           const SizedBox(height: 5),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Text(
-              bio,
+              me.bio,
               textAlign: TextAlign.center,
               style: TextStyle(color: context.sub, fontSize: 13),
             ),
           ),
           Center(
             child: Text(
-              'النبذة: $bioDuration',
+              'النبذة: ${me.bioDuration}',
               style: TextStyle(color: context.sub, fontSize: 11),
             ),
           ),
@@ -2766,13 +2618,10 @@ class _HomeState extends State<HomeScreen> {
               _tile(
                 Icons.person_add_alt_1_outlined,
                 'إضافة حساب آخر',
-                sub: secondAccount
-                    ? 'لديك حساب آخر، اضغط مطولًا على صورتك للتبديل'
+                sub: accounts.length > 1
+                    ? 'لديك ${accounts.length} حسابات · اضغط للتبديل أو الإضافة'
                     : 'أضف حسابًا آخر على الجهاز نفسه',
-                onTap: () {
-                  setState(() => secondAccount = true);
-                  toast(context, 'تمت إضافة حساب آخر');
-                },
+                onTap: accounts.length > 1 ? _switchAccountSheet : _addSecondAccountSheet,
               ),
               _tile(
                 Icons.notifications_none_rounded,
@@ -2796,12 +2645,14 @@ class _HomeState extends State<HomeScreen> {
               _tile(
                 Icons.block_outlined,
                 'المحظورون',
-                onTap: () => toast(context, 'لا يوجد محظورون'),
+                sub: '${chats.where((c) => c.blocked).length} محظور',
+                onTap: _openBlockedUsersPage,
               ),
               _tile(
                 Icons.bookmark_border_rounded,
                 'الرسائل المحفوظة',
-                onTap: () => toast(context, 'لا توجد رسائل محفوظة بعد'),
+                sub: '${globalSavedMessages.length} رسالة محفوظة',
+                onTap: _openSavedMessagesPage,
               ),
             ]),
             _group([
@@ -2852,12 +2703,12 @@ class _HomeState extends State<HomeScreen> {
               _tile(
                 Icons.storage_outlined,
                 'التخزين والبيانات',
-                onTap: () => toast(context, 'لا توجد بيانات مخزنة بعد'),
+                onTap: () => _openStorageAndHelpSheet(isStorage: true),
               ),
               _tile(
                 Icons.help_outline_rounded,
                 'المساعدة',
-                onTap: () => toast(context, 'للمساعدة راسلنا من داخل التطبيق'),
+                onTap: () => _openStorageAndHelpSheet(isStorage: false),
               ),
             ]),
             _group([
@@ -2947,61 +2798,6 @@ void showThemePicker(BuildContext context) {
           ],
         ),
       ]),
-    ),
-  );
-}
-
-void showEditNameDialog(BuildContext context, VoidCallback refresh) {
-  final nameCtrl = TextEditingController(text: profileName);
-  final userCtrl = TextEditingController(text: profileUsername);
-  showDialog(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      backgroundColor: context.card,
-      title: Text(
-        'تعديل الملف الشخصي',
-        style: TextStyle(color: context.fg, fontWeight: FontWeight.w800),
-      ),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(
-          controller: nameCtrl,
-          style: TextStyle(color: context.fg),
-          decoration: const InputDecoration(labelText: 'الاسم'),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: userCtrl,
-          enabled: canChangeUsername,
-          style: TextStyle(color: context.fg),
-          decoration: InputDecoration(
-            labelText: 'اسم المستخدم',
-            prefixText: '@',
-            helperText: canChangeUsername
-                ? 'تبقى لك ${2 - usernameChangesThisMonth} من التغييرات هذا الشهر'
-                : 'استنفدت تغييري هذا الشهر، انتظر الشهر القادم',
-          ),
-        ),
-      ]),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
-          child: const Text('إلغاء'),
-        ),
-        TextButton(
-          onPressed: () {
-            final newUser = userCtrl.text.trim().replaceAll('@', '');
-            if (newUser != profileUsername) {
-              if (!canChangeUsername) return;
-              usernameChangesThisMonth++;
-              profileUsername = newUser;
-            }
-            profileName = nameCtrl.text.trim();
-            refresh();
-            Navigator.pop(dialogContext);
-          },
-          child: const Text('حفظ'),
-        ),
-      ],
     ),
   );
 }
@@ -3098,6 +2894,10 @@ void showForgotPasswordDialog(BuildContext context) {
   );
 }
 
+// ==========================================
+// 6. القفل والحالات والإنشاء والمعلومات
+// ==========================================
+
 class RecordingWave extends StatefulWidget {
   const RecordingWave({super.key});
   @override
@@ -3150,6 +2950,8 @@ class LockScreen extends StatefulWidget {
 
 class _LockState extends State<LockScreen> {
   String pin = '';
+  bool scanningFingerprint = false;
+
   void press(String d) {
     if (widget.type == 'نقش' && pin.contains(d)) return;
     setState(() => pin += d);
@@ -3159,21 +2961,58 @@ class _LockState extends State<LockScreen> {
     }
   }
 
+  void simulateFingerprint() {
+    setState(() => scanningFingerprint = true);
+    Timer(const Duration(milliseconds: 850), () {
+      if (!mounted) return;
+      toast(context, 'تم التحقق بالبصمة (ربط بصمة النظام يحتاج حزمة local_auth)');
+      Navigator.pop(context, true);
+    });
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         body: Stack(children: [
           const Positioned.fill(child: Bg()),
           SafeArea(
             child: Column(children: [
-              const SizedBox(height: 50),
-              const PlaneLogo(size: 110),
-              const SizedBox(height: 18),
+              const SizedBox(height: 44),
+              const PlaneLogo(size: 100),
+              const SizedBox(height: 16),
               Text(
-                widget.type == 'نقش' ? 'ارسم النقش' : 'أدخل الرقم السري',
+                widget.type == 'نقش'
+                    ? 'ارسم النقش'
+                    : widget.type == 'بصمة'
+                        ? 'قفل البصمة'
+                        : 'أدخل الرقم السري',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: context.fg),
               ),
               const SizedBox(height: 22),
-              if (widget.type == 'نقش')
+              if (widget.type == 'بصمة') ...[
+                GestureDetector(
+                  onTap: simulateFingerprint,
+                  child: AnimatedScale(
+                    scale: scanningFingerprint ? 1.12 : 1.0,
+                    duration: const Duration(milliseconds: 250),
+                    child: Container(
+                      width: 92,
+                      height: 92,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(colors: [primary, accentSoft]),
+                      ),
+                      child: const Icon(Icons.fingerprint_rounded, size: 52, color: Colors.white),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  scanningFingerprint
+                      ? 'جارٍ قراءة البصمة...'
+                      : 'اضغط على أيقونة البصمة للتحقق',
+                  style: TextStyle(color: context.sub, fontSize: 13),
+                ),
+              ] else if (widget.type == 'نقش') ...[
                 Wrap(
                   spacing: 34,
                   runSpacing: 34,
@@ -3182,8 +3021,8 @@ class _LockState extends State<LockScreen> {
                       GestureDetector(
                         onTap: () => press('$i'),
                         child: Container(
-                          width: 16,
-                          height: 16,
+                          width: 18,
+                          height: 18,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: pin.contains('$i') ? primary : context.sub,
@@ -3191,8 +3030,8 @@ class _LockState extends State<LockScreen> {
                         ),
                       ),
                   ],
-                )
-              else ...[
+                ),
+              ] else ...[
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   for (int i = 0; i < 4; i++)
                     Container(
@@ -3206,7 +3045,7 @@ class _LockState extends State<LockScreen> {
                       ),
                     ),
                 ]),
-                const SizedBox(height: 30),
+                const SizedBox(height: 26),
                 for (final row in [
                   ['1', '2', '3'],
                   ['4', '5', '6'],
@@ -3225,8 +3064,8 @@ class _LockState extends State<LockScreen> {
                                       pin.isEmpty ? pin : pin.substring(0, pin.length - 1))
                                   : press(d),
                           child: Container(
-                            width: 68,
-                            height: 68,
+                            width: 66,
+                            height: 66,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: d.isEmpty ? Colors.transparent : context.fill,
@@ -3246,7 +3085,7 @@ class _LockState extends State<LockScreen> {
                 onPressed: () => toast(context, 'افتح بكلمة سر حسابك أو رمز يصلك'),
                 child: Text('نسيت؟', style: TextStyle(color: primary)),
               ),
-              const SizedBox(height: 26),
+              const SizedBox(height: 20),
             ]),
           ),
         ]),
@@ -3255,7 +3094,8 @@ class _LockState extends State<LockScreen> {
 
 class StoryViewer extends StatefulWidget {
   final Story story;
-  const StoryViewer({super.key, required this.story});
+  final VoidCallback? onAddNew;
+  const StoryViewer({super.key, required this.story, this.onAddNew});
   @override
   State<StoryViewer> createState() => _StoryViewerState();
 }
@@ -3263,6 +3103,7 @@ class StoryViewer extends StatefulWidget {
 class _StoryViewerState extends State<StoryViewer> {
   int index = 0;
   bool liked = false;
+
   void next() {
     if (index < widget.story.items.length - 1) {
       setState(() => index++);
@@ -3284,29 +3125,75 @@ class _StoryViewerState extends State<StoryViewer> {
         body: SafeArea(
           child: Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('لا توجد حالات منشورة بعد', style: TextStyle(color: Colors.white70, fontSize: 16)),
+              const Text(
+                'لا توجد حالات منشورة بعد',
+                style: TextStyle(color: Colors.white70, fontSize: 16),
+              ),
               const SizedBox(height: 14),
+              if (widget.onAddNew != null)
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    widget.onAddNew!.call();
+                  },
+                  child: Text('إضافة حالة الآن', style: TextStyle(color: primary)),
+                ),
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: Text('رجوع', style: TextStyle(color: primary)),
+                child: const Text('رجوع', style: TextStyle(color: Colors.white60)),
               ),
             ]),
           ),
         ),
       );
     }
+    final current = s.items[index];
     return Scaffold(
-      backgroundColor: const Color(0xFF0B1220),
+      backgroundColor: current.bgColor,
       body: SafeArea(
         child: Stack(children: [
           Center(
             child: Padding(
               padding: const EdgeInsets.all(28),
-              child: Text(
-                s.items[index],
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 28, color: Color(0xFFE5E7EB)),
-              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (current.type != StoryMediaType.text) ...[
+                  Container(
+                    width: 240,
+                    height: 170,
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.28),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(
+                        current.type == StoryMediaType.video
+                            ? Icons.play_circle_fill_rounded
+                            : Icons.image_rounded,
+                        size: 54,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        current.type == StoryMediaType.video
+                            ? 'حالة فيديو (${current.durationSeconds} ث)'
+                            : 'حالة صورة',
+                        style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 18),
+                ],
+                Text(
+                  current.content,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: current.type == StoryMediaType.text ? 26 : 19,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ]),
             ),
           ),
           GestureDetector(
@@ -3358,6 +3245,14 @@ class _StoryViewerState extends State<StoryViewer> {
                 const SizedBox(width: 10),
                 Text(s.name, style: const TextStyle(color: Colors.white, fontSize: 15)),
                 const Spacer(),
+                if (s.mine && widget.onAddNew != null)
+                  IconButton(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      widget.onAddNew!.call();
+                    },
+                    icon: const Icon(Icons.add_circle_outline_rounded, color: Colors.white),
+                  ),
                 if (s.mine)
                   IconButton(
                     onPressed: () {
@@ -3394,12 +3289,6 @@ class _StoryViewerState extends State<StoryViewer> {
                 Text(
                   '${s.viewers} شاهدوا حالتك',
                   style: const TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () => toast(context, 'اختر مجموعة للإرسال إليها'),
-                  icon: Icon(Icons.send_rounded, size: 17, color: primary),
-                  label: Text('إرسال إلى مجموعة', style: TextStyle(color: primary)),
                 ),
               ] else ...[
                 Expanded(
@@ -3457,6 +3346,7 @@ class _CreateState extends State<CreateScreen> {
       slug = TextEditingController(),
       description = TextEditingController();
   bool isPublic = true;
+  bool customAvatar = false;
   bool get isChannel => widget.type == ChatType.channel;
 
   void create() {
@@ -3506,33 +3396,52 @@ class _CreateState extends State<CreateScreen> {
                   ),
                 ]),
                 const SizedBox(height: 24),
-                Stack(children: [
-                  roundAvatar(
-                    context,
-                    size: 92,
-                    child: Icon(
-                      isChannel ? Icons.campaign_outlined : Icons.groups_2_outlined,
-                      color: primary,
-                      size: 42,
+                GestureDetector(
+                  onTap: () {
+                    setState(() => customAvatar = !customAvatar);
+                    toast(
+                      context,
+                      customAvatar ? 'تم اختيار مظهر مخصص للصورة' : 'تمت العودة للأيقونة الافتراضية',
+                    );
+                  },
+                  child: Stack(children: [
+                    roundAvatar(
+                      context,
+                      size: 92,
+                      child: customAvatar
+                          ? Text(
+                              initialOf(name.text.isEmpty ? (isChannel ? 'ق' : 'م') : name.text),
+                              style: TextStyle(
+                                color: primary,
+                                fontSize: 34,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            )
+                          : Icon(
+                              isChannel ? Icons.campaign_outlined : Icons.groups_2_outlined,
+                              color: primary,
+                              size: 42,
+                            ),
                     ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    left: 0,
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(colors: [primary, accentSoft]),
-                        shape: BoxShape.circle,
+                    Positioned(
+                      bottom: 0,
+                      left: 0,
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: [primary, accentSoft]),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.camera_alt_outlined, size: 15, color: Colors.white),
                       ),
-                      child: const Icon(Icons.camera_alt_outlined, size: 15, color: Colors.white),
                     ),
-                  ),
-                ]),
+                  ]),
+                ),
                 const SizedBox(height: 26),
                 TextField(
                   controller: name,
+                  onChanged: (_) => setState(() {}),
                   style: TextStyle(color: context.fg),
                   decoration: fieldDec(
                     context,
@@ -3594,6 +3503,100 @@ class _CreateState extends State<CreateScreen> {
           ),
         ]),
       );
+}
+
+class CallScreen extends StatefulWidget {
+  final String targetName;
+  final bool isVideo;
+  const CallScreen({super.key, required this.targetName, required this.isVideo});
+  @override
+  State<CallScreen> createState() => _CallScreenState();
+}
+
+class _CallScreenState extends State<CallScreen> {
+  bool muted = false, speaker = false;
+  int seconds = 0;
+  Timer? timer;
+
+  @override
+  void initState() {
+    super.initState();
+    timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => seconds++);
+    });
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mm = (seconds ~/ 60).toString().padLeft(2, '0');
+    final ss = (seconds % 60).toString().padLeft(2, '0');
+    return Scaffold(
+      body: Stack(children: [
+        const Positioned.fill(child: Bg()),
+        SafeArea(
+          child: Column(children: [
+            const SizedBox(height: 56),
+            roundAvatar(
+              context,
+              size: 104,
+              child: Text(
+                initialOf(widget.targetName),
+                style: TextStyle(color: primary, fontSize: 40, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              widget.targetName,
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: context.fg),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${widget.isVideo ? 'مكالمة فيديو' : 'مكالمة صوتية'} · $mm:$ss',
+              style: TextStyle(color: context.sub, fontSize: 14),
+            ),
+            const Spacer(),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              IconButton(
+                onPressed: () => setState(() => muted = !muted),
+                icon: Icon(
+                  muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                  size: 28,
+                  color: muted ? Colors.redAccent : context.fg,
+                ),
+              ),
+              GestureDetector(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  width: 64,
+                  height: 64,
+                  decoration: const BoxDecoration(
+                    color: Colors.redAccent,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.call_end_rounded, color: Colors.white, size: 30),
+                ),
+              ),
+              IconButton(
+                onPressed: () => setState(() => speaker = !speaker),
+                icon: Icon(
+                  speaker ? Icons.volume_up_rounded : Icons.volume_down_rounded,
+                  size: 28,
+                  color: speaker ? primary : context.fg,
+                ),
+              ),
+            ]),
+            const SizedBox(height: 44),
+          ]),
+        ),
+      ]),
+    );
+  }
 }
 
 class InfoScreen extends StatefulWidget {
@@ -4035,12 +4038,16 @@ class _InfoState extends State<InfoScreen> {
                 row(
                   Icons.call_outlined,
                   'مكالمة صوتية',
-                  onTap: () => toast(context, 'جارٍ الاتصال بـ ${c.name}'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => CallScreen(targetName: c.name, isVideo: false)),
+                  ),
                 ),
                 row(
                   Icons.videocam_outlined,
                   'مكالمة فيديو',
-                  onTap: () => toast(context, 'جارٍ بدء مكالمة فيديو مع ${c.name}'),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => CallScreen(targetName: c.name, isVideo: true)),
+                  ),
                 ),
                 row(
                   Icons.block_outlined,
@@ -4133,6 +4140,10 @@ class _InfoState extends State<InfoScreen> {
     );
   }
 }
+
+// ==========================================
+// 7. محرر الوسائط وشاشة المحادثة التفاعلية
+// ==========================================
 
 class MediaResult {
   final String label;
@@ -4348,49 +4359,10 @@ class _MediaEditorState extends State<MediaEditor> {
       ]);
 }
 
-class StickerItem {
-  final String label;
-  final IconData icon;
-  final bool withSound;
-  final int seconds;
-  StickerItem(this.label, this.icon, {this.withSound = false, this.seconds = 0});
-}
-
-class Msg {
-  int reposts = 0;
-  String? adminNote;
-  String text;
-  final bool mine, sticker, system, voice;
-  final String time;
-  final IconData? icon;
-  final int voiceSeconds;
-  final bool stickerWithSound;
-  String? replyTo, reaction, sender;
-  bool deletedForAll, saved, soundOn, forwarded;
-  int aiFeedback;
-  Msg(
-    this.text,
-    this.mine,
-    this.time, {
-    this.icon,
-    this.sticker = false,
-    this.system = false,
-    this.voice = false,
-    this.voiceSeconds = 0,
-    this.stickerWithSound = false,
-    this.replyTo,
-    this.sender,
-    this.deletedForAll = false,
-    this.saved = false,
-    this.soundOn = false,
-    this.forwarded = false,
-    this.aiFeedback = 0,
-  });
-}
-
 class ChatScreen extends StatefulWidget {
   final ChatItem item;
-  const ChatScreen({super.key, required this.item});
+  final String senderName;
+  const ChatScreen({super.key, required this.item, required this.senderName});
   @override
   State<ChatScreen> createState() => _ChatState();
 }
@@ -4429,15 +4401,14 @@ class _ChatState extends State<ChatScreen> {
   void initState() {
     super.initState();
     widget.item.unread = 0;
-    messages = widget.item.ai
-        ? [
-            Msg(
-              'أهلًا بك، أنا LUMEN AI. اسألني أي شيء أو اطلب تلخيصًا أو ترجمة أو كتابة رسالة.',
-              false,
-              'الآن',
-            ),
-          ]
-        : [];
+    if (widget.item.messages.isEmpty && widget.item.ai) {
+      widget.item.messages.add(Msg(
+        'أهلًا بك، أنا LUMEN AI. اسألني أي شيء أو اطلب تلخيصًا أو ترجمة أو كتابة رسالة.',
+        false,
+        'الآن',
+      ));
+    }
+    messages = widget.item.messages;
     input.addListener(() => setState(() {}));
   }
 
@@ -4447,11 +4418,43 @@ class _ChatState extends State<ChatScreen> {
     super.dispose();
   }
 
+  bool _isSpamBySmartMod(String text) {
+    final c = widget.item;
+    if (!c.smartMod || c.type != ChatType.group || c.isStaff) return false;
+    final lower = text.toLowerCase();
+    final hasLink = lower.contains('http://') || lower.contains('https://');
+    if (c.smartLevel == 'هادئ') return hasLink && lower.contains('free');
+    if (c.smartLevel == 'متوسط') return hasLink;
+    return hasLink || text.length > 260;
+  }
+
   void send() {
     final text = input.text.trim();
     if (text.isEmpty) return;
+
+    if (_isSpamBySmartMod(text)) {
+      setState(() {
+        messages.add(Msg(
+          'المشرف الذكي (${widget.item.smartLevel}): تم حظر رسالة مخالفة تلقائيًا.',
+          false,
+          'الآن',
+          system: true,
+        ));
+        input.clear();
+        replyingTo = null;
+      });
+      toast(context, 'حذف المشرف الذكي الرسالة المخالفة');
+      return;
+    }
+
     setState(() {
-      messages.add(Msg(text, true, 'الآن', replyTo: replyingTo?.text));
+      messages.add(Msg(
+        text,
+        true,
+        'الآن',
+        replyTo: replyingTo?.text,
+        sender: widget.item.type == ChatType.group ? widget.senderName : null,
+      ));
       widget.item.last = text;
       widget.item.time = 'الآن';
       input.clear();
@@ -4471,7 +4474,7 @@ class _ChatState extends State<ChatScreen> {
 
   void summarize() {
     setState(() => messages.add(Msg(
-          'ملخص ما فاتك حتى الآن في ${widget.item.name}.',
+          'ملخص ما فاتك حتى الآن في ${widget.item.name} (${messages.length} رسالة).',
           false,
           'الآن',
         )));
@@ -4540,7 +4543,6 @@ class _ChatState extends State<ChatScreen> {
   }
 
   void forwardMessage(Msg m) {
-    final targets = ['أحمد', 'محمود', 'نور', 'كريم'];
     showModalBottomSheet(
       context: context,
       backgroundColor: context.card,
@@ -4554,7 +4556,23 @@ class _ChatState extends State<ChatScreen> {
             'إعادة توجيه إلى',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.fg),
           ),
-          for (final name in targets)
+          if (widget.item.ai)
+            ListTile(
+              leading: modernIcon(Icons.forum_outlined, size: 36),
+              title: Text('إدراج في حقل الكتابة الحالي', style: TextStyle(color: context.fg)),
+              onTap: () {
+                setState(() => input.text = m.text);
+                Navigator.pop(context);
+                toast(context, 'تم وضع النص في حقل الإدخال');
+              },
+            ),
+          for (final target in widget.item.messages.isNotEmpty
+              ? const <ChatItem>[]
+              : const <ChatItem>[])
+            ListTile(
+              title: Text(target.name, style: TextStyle(color: context.fg)),
+            ),
+          for (final name in ['أحمد', 'محمود', 'نور', 'كريم'])
             ListTile(
               leading: modernIcon(Icons.person_outline_rounded, size: 36),
               title: Text(name, style: TextStyle(color: context.fg)),
@@ -4567,6 +4585,19 @@ class _ChatState extends State<ChatScreen> {
         ]),
       ),
     );
+  }
+
+  void _toggleSaveMessage(Msg m) {
+    setState(() {
+      m.saved = !m.saved;
+      if (m.saved) {
+        globalSavedMessages.insert(0, SavedMessageEntry(chatName: widget.item.name, message: m));
+        toast(context, 'تم حفظ الرسالة في الرسائل المحفوظة');
+      } else {
+        globalSavedMessages.removeWhere((e) => e.message == m);
+        toast(context, 'تمت الإزالة من الرسائل المحفوظة');
+      }
+    });
   }
 
   void senderCard(String name) {
@@ -4599,7 +4630,7 @@ class _ChatState extends State<ChatScreen> {
               style: TextStyle(color: context.sub, fontSize: 13),
             ),
             const SizedBox(height: 16),
-            primaryButton('مراسلة', () => Navigator.pop(context)),
+            primaryButton('إغلاق', () => Navigator.pop(context)),
           ]),
         ),
       ),
@@ -4616,13 +4647,6 @@ class _ChatState extends State<ChatScreen> {
             shape: BoxShape.circle,
             color: context.card.withValues(alpha: 0.92),
             border: Border.all(color: context.line),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.18),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
           ),
           child: Icon(icon, size: 14, color: active ? primary : context.sub),
         ),
@@ -4679,7 +4703,7 @@ class _ChatState extends State<ChatScreen> {
 
   void messageOptions(Msg m) {
     if (m.deletedForAll || m.system) return;
-    if (widget.item.type == ChatType.channel) {
+    if (widget.item.type == ChatType.channel && !widget.item.isStaff) {
       if (!widget.item.reactionsEnabled) {
         toast(context, 'ألغى المشرف التفاعلات');
         return;
@@ -4770,9 +4794,8 @@ class _ChatState extends State<ChatScreen> {
               m.saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
               m.saved ? 'إزالة من المحفوظة' : 'حفظ الرسالة',
               () {
-                setState(() => m.saved = !m.saved);
                 Navigator.pop(context);
-                toast(context, m.saved ? 'تم حفظ الرسالة' : 'تمت الإزالة');
+                _toggleSaveMessage(m);
               },
             ),
             if (m.sticker)
@@ -4819,6 +4842,7 @@ class _ChatState extends State<ChatScreen> {
             _optionTile(Icons.delete_outline_rounded, 'حذف عندي', () {
               setState(() {
                 if (pinnedMessage == m) pinnedMessage = null;
+                globalSavedMessages.removeWhere((e) => e.message == m);
                 messages.remove(m);
               });
               Navigator.pop(context);
@@ -4850,9 +4874,20 @@ class _ChatState extends State<ChatScreen> {
         onTap: onTap,
       );
 
-  void _openToolComposer(String kind) {
+  void _openInteractiveComposer(InteractiveType type) {
     Navigator.pop(context);
-    final ctl = TextEditingController();
+    final titleCtrl = TextEditingController();
+    final opt1Ctrl = TextEditingController();
+    final opt2Ctrl = TextEditingController();
+    final explanationCtrl = TextEditingController();
+    int correctIdx = 0;
+
+    final label = type == InteractiveType.question
+        ? 'سؤال'
+        : type == InteractiveType.poll
+            ? 'استطلاع رأي'
+            : 'اختبار';
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -4861,36 +4896,102 @@ class _ChatState extends State<ChatScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (_) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            20,
-            20,
-            20,
-            MediaQuery.of(context).viewInsets.bottom + 20,
+        child: StatefulBuilder(
+          builder: (context, setLocal) => Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              20,
+              MediaQuery.of(context).viewInsets.bottom + 20,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'نشر $label',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.fg),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: titleCtrl,
+                  style: TextStyle(color: context.fg),
+                  decoration: fieldDec(
+                    context,
+                    type == InteractiveType.question ? 'اكتب نص السؤال...' : 'اكتب العنوان...',
+                  ),
+                ),
+                if (type != InteractiveType.question) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: opt1Ctrl,
+                    style: TextStyle(color: context.fg),
+                    decoration: fieldDec(context, 'الاختيار الأول'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: opt2Ctrl,
+                    style: TextStyle(color: context.fg),
+                    decoration: fieldDec(context, 'الاختيار الثاني'),
+                  ),
+                ],
+                if (type == InteractiveType.quiz) ...[
+                  const SizedBox(height: 10),
+                  Text('الإجابة الصحيحة:', style: TextStyle(color: context.sub, fontSize: 12.5)),
+                  Row(children: [
+                    for (int idx = 0; idx < 2; idx++)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8, top: 4),
+                        child: ChoiceChip(
+                          label: Text(idx == 0 ? 'الاختيار الأول' : 'الاختيار الثاني'),
+                          selected: correctIdx == idx,
+                          onSelected: (_) => setLocal(() => correctIdx = idx),
+                        ),
+                      ),
+                  ]),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: explanationCtrl,
+                    style: TextStyle(color: context.fg),
+                    decoration: fieldDec(context, 'شرح قصير بعد الإجابة (اختياري)'),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                primaryButton('نشر', () {
+                  final title = titleCtrl.text.trim();
+                  if (title.isEmpty) return toast(context, 'اكتب النص أولًا');
+                  List<String> opts = [];
+                  if (type != InteractiveType.question) {
+                    final o1 = opt1Ctrl.text.trim();
+                    final o2 = opt2Ctrl.text.trim();
+                    if (o1.isEmpty || o2.isEmpty) {
+                      return toast(context, 'أدخل اختيارين على الأقل');
+                    }
+                    opts = [o1, o2];
+                  }
+                  final post = InteractivePost(
+                    type: type,
+                    title: title,
+                    options: opts,
+                    correctOptionIndex: type == InteractiveType.quiz ? correctIdx : null,
+                    explanation:
+                        explanationCtrl.text.trim().isEmpty ? null : explanationCtrl.text.trim(),
+                  );
+                  setState(() {
+                    messages.add(Msg(
+                      '[$label] $title',
+                      true,
+                      'الآن',
+                      interactive: post,
+                    ));
+                    widget.item.last = '[$label] $title';
+                    widget.item.time = 'الآن';
+                  });
+                  Navigator.pop(context);
+                }),
+              ],
+            ),
           ),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(
-              'إرسال $kind',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: context.fg),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctl,
-              style: TextStyle(color: context.fg),
-              decoration: fieldDec(context, 'اكتب نص الـ$kind'),
-            ),
-            const SizedBox(height: 14),
-            primaryButton('إرسال', () {
-              final val = ctl.text.trim();
-              Navigator.pop(context);
-              if (val.isEmpty) return;
-              setState(() {
-                messages.add(Msg('[$kind] $val', true, 'الآن'));
-                widget.item.last = '[$kind] $val';
-                widget.item.time = 'الآن';
-              });
-            }),
-          ]),
         ),
       ),
     );
@@ -4972,19 +5073,19 @@ class _ChatState extends State<ChatScreen> {
                     _attachOption(
                       Icons.help_outline_rounded,
                       'سؤال',
-                      () => _openToolComposer('سؤال'),
+                      () => _openInteractiveComposer(InteractiveType.question),
                     ),
                     const SizedBox(width: 16),
                     _attachOption(
                       Icons.poll_outlined,
                       'استطلاع رأي',
-                      () => _openToolComposer('استطلاع رأي'),
+                      () => _openInteractiveComposer(InteractiveType.poll),
                     ),
                     const SizedBox(width: 16),
                     _attachOption(
                       Icons.quiz_outlined,
                       'اختبار',
-                      () => _openToolComposer('اختبار'),
+                      () => _openInteractiveComposer(InteractiveType.quiz),
                     ),
                   ],
                 ]),
@@ -5092,7 +5193,7 @@ class _ChatState extends State<ChatScreen> {
               const SizedBox(height: 14),
               ghostButton(context, 'اختيار من المعرض', () {
                 Navigator.pop(context);
-                toast(context, 'اختر صورة من المعرض');
+                toast(context, 'تم اعتماد نمط الخلفية');
               }),
             ]),
           ),
@@ -5107,6 +5208,185 @@ class _ChatState extends State<ChatScreen> {
     if (c.blocked) return 'محظور';
     if (c.type != ChatType.direct) return c.members;
     return c.online ? 'متصل الآن' : 'آخر ظهور قريبًا';
+  }
+
+  Widget _interactiveCard(InteractivePost post, bool mine) {
+    final onLightBg = mine;
+    final primaryText = onLightBg ? Colors.white : context.fg;
+    final subText = onLightBg ? Colors.white70 : context.sub;
+
+    if (post.type == InteractiveType.question) {
+      final ansCtrl = TextEditingController();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(children: [
+            Icon(Icons.help_outline_rounded, size: 16, color: onLightBg ? Colors.white : primary),
+            const SizedBox(width: 6),
+            Text('سؤال مفتوح', style: TextStyle(fontSize: 12, color: subText)),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            post.title,
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: primaryText),
+          ),
+          const SizedBox(height: 8),
+          if (post.answers.isNotEmpty)
+            ...post.answers.map((a) => Container(
+                  margin: const EdgeInsets.only(bottom: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text('• $a', style: TextStyle(fontSize: 12.5, color: primaryText)),
+                )),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: ansCtrl,
+                style: TextStyle(fontSize: 13, color: primaryText),
+                decoration: InputDecoration(
+                  hintText: 'اكتب إجابتك...',
+                  hintStyle: TextStyle(fontSize: 12, color: subText),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  filled: true,
+                  fillColor: Colors.black.withValues(alpha: 0.14),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            GestureDetector(
+              onTap: () {
+                final v = ansCtrl.text.trim();
+                if (v.isEmpty) return;
+                setState(() => post.answers.add(v));
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text('إرسال', style: TextStyle(fontSize: 12, color: primaryText)),
+              ),
+            ),
+          ]),
+        ],
+      );
+    }
+
+    final isQuiz = post.type == InteractiveType.quiz;
+    final hasAnswered = post.mySelectedIndex != null;
+    final total = post.totalVotes;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(children: [
+          Icon(
+            isQuiz ? Icons.quiz_outlined : Icons.poll_outlined,
+            size: 16,
+            color: onLightBg ? Colors.white : primary,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            isQuiz ? 'اختبار تفاعلي' : 'استطلاع رأي',
+            style: TextStyle(fontSize: 12, color: subText),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        Text(
+          post.title,
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: primaryText),
+        ),
+        const SizedBox(height: 8),
+        for (int i = 0; i < post.options.length; i++) ...[
+          Builder(builder: (_) {
+            final votes = post.votes[i];
+            final pct = total == 0 ? 0 : ((votes / total) * 100).round();
+            final isPicked = post.mySelectedIndex == i;
+            final isCorrectOpt = isQuiz && post.correctOptionIndex == i;
+            return GestureDetector(
+              onTap: () {
+                setState(() {
+                  if (post.mySelectedIndex == i) {
+                    post.votes[i] = max(0, post.votes[i] - 1);
+                    post.mySelectedIndex = null;
+                  } else {
+                    if (post.mySelectedIndex != null) {
+                      post.votes[post.mySelectedIndex!] =
+                          max(0, post.votes[post.mySelectedIndex!] - 1);
+                    }
+                    post.mySelectedIndex = i;
+                    post.votes[i]++;
+                  }
+                });
+              },
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: hasAnswered && isQuiz
+                      ? (isCorrectOpt
+                          ? Colors.green.withValues(alpha: 0.28)
+                          : isPicked
+                              ? Colors.redAccent.withValues(alpha: 0.28)
+                              : Colors.black.withValues(alpha: 0.14))
+                      : isPicked
+                          ? Colors.black.withValues(alpha: 0.28)
+                          : Colors.black.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isPicked ? Colors.white70 : Colors.transparent,
+                  ),
+                ),
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      post.options[i],
+                      style: TextStyle(fontSize: 13, color: primaryText),
+                    ),
+                  ),
+                  if (hasAnswered)
+                    Text(
+                      '$pct% ($votes)',
+                      style: TextStyle(fontSize: 11.5, color: subText),
+                    ),
+                ]),
+              ),
+            );
+          }),
+        ],
+        if (hasAnswered && isQuiz) ...[
+          Text(
+            post.mySelectedIndex == post.correctOptionIndex
+                ? 'إجابة صحيحة!'
+                : 'إجابة خاطئة.',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.bold,
+              color: post.mySelectedIndex == post.correctOptionIndex
+                  ? const Color(0xFF4ADE80)
+                  : const Color(0xFFFCA5A5),
+            ),
+          ),
+          if (post.explanation != null) ...[
+            const SizedBox(height: 3),
+            Text(post.explanation!, style: TextStyle(fontSize: 12, color: subText)),
+          ],
+        ],
+        const SizedBox(height: 4),
+        Text('إجمالي الأصوات: $total', style: TextStyle(fontSize: 11, color: subText)),
+      ],
+    );
   }
 
   Widget _codeBlock(String lang, String code) {
@@ -5131,7 +5411,11 @@ class _ChatState extends State<ChatScreen> {
             Text(
               lang.isEmpty ? 'code' : lang,
               textDirection: TextDirection.ltr,
-              style: const TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             const Spacer(),
             GestureDetector(
@@ -5171,6 +5455,9 @@ class _ChatState extends State<ChatScreen> {
         'حُذفت هذه الرسالة',
         style: TextStyle(fontSize: 15, fontStyle: FontStyle.italic, color: context.sub),
       );
+    }
+    if (m.interactive != null) {
+      return _interactiveCard(m.interactive!, m.mine);
     }
     final style = TextStyle(fontSize: 15, color: m.mine ? Colors.white : context.fg);
     final parts = <Widget>[];
@@ -5249,267 +5536,262 @@ class _ChatState extends State<ChatScreen> {
         ),
       );
     }
-    final isLastAiReply =
-        widget.item.ai && !m.mine && !m.deletedForAll && m == messages.lastWhere((x) => !x.mine && !x.system, orElse: () => m);
+
+    final isLastAiReply = widget.item.ai &&
+        !m.mine &&
+        !m.deletedForAll &&
+        m == messages.lastWhere((x) => !x.mine && !x.system, orElse: () => m);
 
     return GestureDetector(
       onLongPress: () => messageOptions(m),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            margin: EdgeInsets.only(
-              bottom: widget.item.type == ChatType.channel
-                  ? 24
-                  : isLastAiReply
-                      ? 36
-                      : 10,
-            ),
-            padding: const EdgeInsets.fromLTRB(14, 10, 14, 7),
-            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.74),
-            decoration: BoxDecoration(
-              gradient: m.mine ? LinearGradient(colors: [primary, accentSoft]) : null,
-              color: m.mine ? null : context.card,
-              border: Border.all(color: m.mine ? Colors.transparent : context.line),
-              borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(18),
-                topRight: const Radius.circular(18),
-                bottomLeft: Radius.circular(m.mine ? 18 : 4),
-                bottomRight: Radius.circular(m.mine ? 4 : 18),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Column(
+          crossAxisAlignment: m.mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+              decoration: BoxDecoration(
+                gradient: m.mine ? LinearGradient(colors: [primary, accentSoft]) : null,
+                color: m.mine ? null : context.card,
+                border: Border.all(color: m.mine ? Colors.transparent : context.line),
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(18),
+                  topRight: const Radius.circular(18),
+                  bottomLeft: Radius.circular(m.mine ? 18 : 4),
+                  bottomRight: Radius.circular(m.mine ? 4 : 18),
+                ),
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (m.sender != null && !m.deletedForAll)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: GestureDetector(
-                      onTap: () => senderCard(m.sender!),
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          m.sender!,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: primary,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (m.sender != null && !m.deletedForAll)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: GestureDetector(
+                        onTap: () => senderCard(m.sender!),
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(
+                            m.sender!,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: m.mine ? Colors.white : primary,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                if (m.forwarded && !m.deletedForAll)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      'مُعاد توجيهها',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontStyle: FontStyle.italic,
+                  if (m.forwarded && !m.deletedForAll)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'مُعاد توجيهها',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontStyle: FontStyle.italic,
+                          color: m.mine ? Colors.white70 : context.sub,
+                        ),
+                      ),
+                    ),
+                  if (m.replyTo != null && !m.deletedForAll)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 7),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(10),
+                        border: const Border(right: BorderSide(color: Colors.white70, width: 3)),
+                      ),
+                      child: Text(
+                        m.replyTo!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12, color: Colors.white70),
+                      ),
+                    ),
+                  if (m.icon != null && !m.deletedForAll) ...[
+                    Container(
+                      width: 190,
+                      height: 130,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(colors: [primary, accentSoft]),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(m.icon, size: 44, color: Colors.white70),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  if (m.voice && !m.deletedForAll)
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(
+                        Icons.play_arrow_rounded,
+                        color: m.mine ? Colors.white : context.fg,
+                        size: 28,
+                      ),
+                      const SizedBox(width: 8),
+                      for (final h in [10.0, 18.0, 26.0, 14.0, 22.0, 12.0, 20.0, 16.0])
+                        Container(
+                          width: 3,
+                          height: h,
+                          margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                          decoration: BoxDecoration(
+                            color: m.mine ? Colors.white70 : context.sub,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '0:${m.voiceSeconds.toString().padLeft(2, '0')}',
+                        style: TextStyle(fontSize: 12, color: m.mine ? Colors.white70 : context.sub),
+                      ),
+                    ])
+                  else
+                    _messageBody(m),
+                  if (widget.item.type == ChatType.channel && m.adminNote != null && widget.item.isStaff)
+                    Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        'للمشرفين: ${m.adminNote}',
+                        style: TextStyle(fontSize: 12, color: m.mine ? Colors.white : context.fg),
+                      ),
+                    ),
+                  const SizedBox(height: 4),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (m.reaction != null) ...[
+                      GestureDetector(
+                        onTap: () => messageOptions(m),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(m.reaction ?? '', style: const TextStyle(fontSize: 12)),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (m.saved) ...[
+                      Icon(
+                        Icons.bookmark_rounded,
+                        size: 12,
                         color: m.mine ? Colors.white70 : context.sub,
                       ),
-                    ),
-                  ),
-                if (m.replyTo != null && !m.deletedForAll)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 7),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(10),
-                      border: const Border(right: BorderSide(color: Colors.white70, width: 3)),
-                    ),
-                    child: Text(
-                      m.replyTo!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: Colors.white70),
-                    ),
-                  ),
-                if (m.icon != null && !m.deletedForAll) ...[
-                  Container(
-                    width: 190,
-                    height: 130,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: [primary, accentSoft]),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(m.icon, size: 44, color: Colors.white70),
-                  ),
-                  const SizedBox(height: 6),
-                ],
-                if (m.voice && !m.deletedForAll)
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.play_arrow_rounded, color: m.mine ? Colors.white : context.fg, size: 28),
-                    const SizedBox(width: 8),
-                    for (final h in [10.0, 18.0, 26.0, 14.0, 22.0, 12.0, 20.0, 16.0])
-                      Container(
-                        width: 3,
-                        height: h,
-                        margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                        decoration: BoxDecoration(
-                          color: m.mine ? Colors.white70 : context.sub,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    const SizedBox(width: 8),
+                      const SizedBox(width: 4),
+                    ],
                     Text(
-                      '0:${m.voiceSeconds.toString().padLeft(2, '0')}',
-                      style: TextStyle(fontSize: 12, color: m.mine ? Colors.white70 : context.sub),
+                      m.time,
+                      style: TextStyle(fontSize: 10, color: m.mine ? Colors.white54 : context.sub),
                     ),
-                  ])
-                else
-                  _messageBody(m),
-                if (widget.item.type == ChatType.channel && m.adminNote != null && widget.item.isStaff)
-                  Container(
-                    margin: const EdgeInsets.only(top: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: primary.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      'للمشرفين: ${m.adminNote}',
-                      style: TextStyle(fontSize: 12, color: context.fg),
-                    ),
-                  ),
-                const SizedBox(height: 3),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (m.saved) ...[
-                    Icon(
-                      Icons.bookmark_rounded,
-                      size: 12,
-                      color: m.mine ? Colors.white54 : context.sub,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    m.time,
-                    style: TextStyle(fontSize: 10, color: m.mine ? Colors.white54 : context.sub),
-                  ),
-                  if (m.mine && !m.deletedForAll) ...[
-                    const SizedBox(width: 4),
-                    const Icon(Icons.done_all_rounded, size: 14, color: Colors.white70),
-                  ],
-                ]),
-              ],
-            ),
-          ),
-          if (isLastAiReply)
-            Positioned(
-              bottom: 0,
-              right: 10,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                _aiAction(Icons.copy_outlined, () {
-                  Clipboard.setData(ClipboardData(text: m.text));
-                  toast(context, 'تم النسخ');
-                }),
-                _aiAction(Icons.repeat_rounded, () => forwardMessage(m)),
-                if (m.aiFeedback == 0) ...[
-                  _aiAction(Icons.thumb_up_alt_outlined, () {
-                    setState(() => m.aiFeedback = 1);
-                    toast(context, 'شكرًا على تقييمك');
-                  }),
-                  _aiAction(Icons.thumb_down_alt_outlined, () {
-                    setState(() => m.aiFeedback = -1);
-                    dislikeReason(m);
-                  }),
-                ],
-              ]),
-            ),
-          if (widget.item.type == ChatType.channel && !m.deletedForAll)
-            Positioned(
-              bottom: -4,
-              right: 8,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                GestureDetector(
-                  onTap: () => setState(() => m.reposts++),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.repeat_rounded, size: 15, color: context.sub),
-                    const SizedBox(width: 3),
-                    Text('${m.reposts}', style: TextStyle(fontSize: 11, color: context.sub)),
+                    if (m.mine && !m.deletedForAll) ...[
+                      const SizedBox(width: 4),
+                      const Icon(Icons.done_all_rounded, size: 14, color: Colors.white70),
+                    ],
                   ]),
-                ),
-                if (widget.item.isStaff) ...[
-                  const SizedBox(width: 12),
-                  GestureDetector(
-                    onTap: () {
-                      final ctl = TextEditingController(text: m.adminNote ?? '');
-                      showModalBottomSheet(
-                        context: context,
-                        backgroundColor: context.card,
-                        isScrollControlled: true,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-                        ),
-                        builder: (_) => SafeArea(
-                          child: Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              20,
-                              20,
-                              20,
-                              MediaQuery.of(context).viewInsets.bottom + 20,
-                            ),
-                            child: Column(mainAxisSize: MainAxisSize.min, children: [
-                              Text(
-                                'تعليق للمشرفين فقط',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: context.fg,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: ctl,
-                                style: TextStyle(color: context.fg),
-                                decoration: fieldDec(context, 'اكتب تكملة أو ملحوظة'),
-                              ),
-                              const SizedBox(height: 14),
-                              primaryButton('حفظ التعليق', () {
-                                setState(
-                                  () => m.adminNote = ctl.text.trim().isEmpty ? null : ctl.text.trim(),
-                                );
-                                Navigator.pop(context);
-                              }),
-                            ]),
-                          ),
-                        ),
-                      );
-                    },
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.admin_panel_settings_outlined, size: 15, color: primary),
-                      const SizedBox(width: 3),
-                      Text(
-                        m.adminNote == null ? 'تعليق المشرفين' : 'تعديل التعليق',
-                        style: TextStyle(fontSize: 11, color: primary),
-                      ),
-                    ]),
-                  ),
                 ],
-              ]),
-            ),
-          if (m.reaction != null)
-            Positioned(
-              bottom: 2,
-              left: m.mine ? null : -6,
-              right: m.mine ? -6 : null,
-              child: GestureDetector(
-                onTap: () => messageOptions(m),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: context.card,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: context.line),
-                  ),
-                  child: Text(m.reaction ?? '', style: const TextStyle(fontSize: 13)),
-                ),
               ),
             ),
-        ],
+            if (isLastAiReply)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _aiAction(Icons.copy_outlined, () {
+                    Clipboard.setData(ClipboardData(text: m.text));
+                    toast(context, 'تم النسخ');
+                  }),
+                  _aiAction(Icons.repeat_rounded, () => forwardMessage(m)),
+                  if (m.aiFeedback == 0) ...[
+                    _aiAction(Icons.thumb_up_alt_outlined, () {
+                      setState(() => m.aiFeedback = 1);
+                      toast(context, 'شكرًا على تقييمك');
+                    }),
+                    _aiAction(Icons.thumb_down_alt_outlined, () {
+                      setState(() => m.aiFeedback = -1);
+                      dislikeReason(m);
+                    }),
+                  ],
+                ]),
+              ),
+            if (widget.item.type == ChatType.channel && !m.deletedForAll)
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Wrap(spacing: 12, children: [
+                  GestureDetector(
+                    onTap: () => setState(() => m.reposts++),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.repeat_rounded, size: 15, color: context.sub),
+                      const SizedBox(width: 3),
+                      Text('${m.reposts}', style: TextStyle(fontSize: 11, color: context.sub)),
+                    ]),
+                  ),
+                  if (widget.item.isStaff)
+                    GestureDetector(
+                      onTap: () {
+                        final ctl = TextEditingController(text: m.adminNote ?? '');
+                        showModalBottomSheet(
+                          context: context,
+                          backgroundColor: context.card,
+                          isScrollControlled: true,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+                          ),
+                          builder: (_) => SafeArea(
+                            child: Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                20,
+                                20,
+                                MediaQuery.of(context).viewInsets.bottom + 20,
+                              ),
+                              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                Text(
+                                  'تعليق للمشرفين فقط',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: context.fg,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: ctl,
+                                  style: TextStyle(color: context.fg),
+                                  decoration: fieldDec(context, 'اكتب تكملة أو ملحوظة'),
+                                ),
+                                const SizedBox(height: 14),
+                                primaryButton('حفظ التعليق', () {
+                                  setState(() => m.adminNote =
+                                      ctl.text.trim().isEmpty ? null : ctl.text.trim());
+                                  Navigator.pop(context);
+                                }),
+                              ]),
+                            ),
+                          ),
+                        );
+                      },
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.admin_panel_settings_outlined, size: 15, color: primary),
+                        const SizedBox(width: 3),
+                        Text(
+                          m.adminNote == null ? 'تعليق المشرفين' : 'تعديل التعليق',
+                          style: TextStyle(fontSize: 11, color: primary),
+                        ),
+                      ]),
+                    ),
+                ]),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -5743,11 +6025,19 @@ class _ChatState extends State<ChatScreen> {
                   ),
                 if (c.type == ChatType.direct && !c.blocked && !c.ai) ...[
                   IconButton(
-                    onPressed: () => toast(context, 'جارٍ بدء مكالمة فيديو مع ${c.name}'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => CallScreen(targetName: c.name, isVideo: true),
+                      ),
+                    ),
                     icon: Icon(Icons.videocam_outlined, color: context.fg),
                   ),
                   IconButton(
-                    onPressed: () => toast(context, 'جارٍ الاتصال بـ ${c.name}'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => CallScreen(targetName: c.name, isVideo: false),
+                      ),
+                    ),
                     icon: Icon(Icons.call_outlined, color: context.fg),
                   ),
                 ],
