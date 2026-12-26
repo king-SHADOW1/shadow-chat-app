@@ -1,67 +1,71 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+
+import 'core/design.dart';
+import 'core/pulse.dart';
 import 'core/store.dart';
-import 'core/theme.dart';
 import 'screens/auth_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/splash_screen.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  final store = ShadowStore();
-  await store.load();
-  runApp(ShadowChatApp(store: store));
+  runApp(const ShadowApp());
 }
 
-class ShadowChatApp extends StatelessWidget {
-  final ShadowStore store;
-  const ShadowChatApp({super.key, required this.store});
+class ShadowApp extends StatefulWidget {
+  const ShadowApp({super.key});
+  @override
+  State<ShadowApp> createState() => _ShadowAppState();
+}
+
+class _ShadowAppState extends State<ShadowApp> {
+  final ShadowStore _store = ShadowStore();
+  bool _booted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    await _store.load();
+    Pulse.soundOn = _store.soundOn;
+    Pulse.hapticsOn = _store.hapticsOn;
+    await Future.delayed(const Duration(milliseconds: 1400));
+    if (!mounted) return;
+    setState(() => _booted = true);
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: store,
-      builder: (context, _) {
-        final isAr = store.isAr;
+      animation: _store,
+      builder: (ctx, _) {
+        final isAr = _store.isAr;
+        Pulse.soundOn = _store.soundOn;
+        Pulse.hapticsOn = _store.hapticsOn;
         return MaterialApp(
-          title: store.strings.t('app_name'),
+          title: 'Shadow Chat',
           debugShowCheckedModeBanner: false,
-          locale: Locale(store.languageCode),
+          theme: buildGlassTheme(isAr: isAr, b: Brightness.light),
+          darkTheme: buildGlassTheme(isAr: isAr, b: Brightness.dark),
+          themeMode: _store.materialThemeMode,
+          locale: Locale(_store.languageCode),
           supportedLocales: const [Locale('ar'), Locale('en')],
           localizationsDelegates: const [
             GlobalMaterialLocalizations.delegate,
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          themeMode: store.materialThemeMode,
-          theme: buildShadowTheme(isAr: isAr, brightness: Brightness.light),
-          darkTheme: buildShadowTheme(isAr: isAr, brightness: Brightness.dark),
-          builder: (context, child) {
-            return Directionality(
-              textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
-              child: child ?? const SizedBox.shrink(),
-            );
-          },
-          home: _SplashGate(store: store),
+          home: !_booted
+              ? SplashScreen(store: _store)
+              : _store.isLoggedIn
+                  ? HomeShell(store: _store)
+                  : AuthScreen(store: _store, onDone: () => setState(() {})),
         );
       },
     );
-  }
-}
-
-class _SplashGate extends StatefulWidget {
-  final ShadowStore store;
-  const _SplashGate({required this.store});
-  @override
-  State<_SplashGate> createState() => _SplashGateState();
-}
-
-class _SplashGateState extends State<_SplashGate> {
-  bool _done = false;
-  @override
-  Widget build(BuildContext context) {
-    if (!_done) {
-      return SplashScreen(store: widget.store, onFinished: () => setState(() => _done = true));
-    }
-    return widget.store.isLoggedIn ? HomeShell(store: widget.store) : AuthScreen(store: widget.store);
   }
 }

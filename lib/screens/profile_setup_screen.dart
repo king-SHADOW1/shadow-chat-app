@@ -1,220 +1,177 @@
 import 'package:flutter/material.dart';
 
-import '../core/media_tools.dart';
+import '../core/design.dart';
+import '../core/pulse.dart';
+import '../core/services.dart';
 import '../core/store.dart';
 import '../widgets/common.dart';
+import 'photo_editor_screen.dart';
 
-/// Profile setup / edit: name, optional photo (preview -> change/remove),
-/// bio, status. Buttons are correctly sized, permissions just-in-time.
 class ProfileSetupScreen extends StatefulWidget {
   final ShadowStore store;
-  final bool isFirstSetup;
-  final VoidCallback? onDone;
-  const ProfileSetupScreen({
-    super.key,
-    required this.store,
-    this.isFirstSetup = false,
-    this.onDone,
-  });
-
+  final bool isSetup;
+  const ProfileSetupScreen({super.key, required this.store, this.isSetup = false});
   @override
   State<ProfileSetupScreen> createState() => _ProfileSetupScreenState();
 }
 
 class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _bioCtrl;
-  late String _status;
-  String? _avatarPath;
-  bool _clearAvatar = false;
+  late final TextEditingController _name;
+  late final TextEditingController _bio;
+  String? _avatar;
+  String _status = 'available';
+  bool _busy = false;
 
   ShadowStore get store => widget.store;
 
   @override
   void initState() {
     super.initState();
-    final u = store.currentUser;
-    _nameCtrl = TextEditingController(text: u?.displayName ?? '');
-    _bioCtrl = TextEditingController(text: u?.bio ?? '');
-    _status = u?.status ?? 'available';
-    _avatarPath = u?.avatarPath;
+    final me = store.currentUser;
+    _name = TextEditingController(text: me?.displayName ?? '');
+    _bio = TextEditingController(text: me?.bio ?? '');
+    _avatar = me?.avatarPath;
+    _status = me?.status ?? 'available';
   }
 
   @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _bioCtrl.dispose();
-    super.dispose();
-  }
+  void dispose() { _name.dispose(); _bio.dispose(); super.dispose(); }
 
-  Future<void> _pick() async {
-    final path = await MediaTools.pickFromSheet(context);
-    if (path == null || !mounted) return;
-    setState(() {
-      _avatarPath = path;
-      _clearAvatar = false;
-    });
+  Future<void> _pickPhoto() async {
+    final s = store.strings;
+    final source = await MediaTools.pickSourceSheet(context, galleryLabel: s.t('gallery'), cameraLabel: s.t('camera'));
+    if (source == null || !mounted) return;
+    final raw = await MediaTools.pickRaw(source);
+    if (raw == null || !mounted) return;
+    final edited = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => PhotoEditorScreen(store: store, imagePath: raw)),
+    );
+    if (edited != null && mounted) setState(() => _avatar = edited);
   }
-
-  void _remove() => setState(() {
-        _avatarPath = null;
-        _clearAvatar = true;
-      });
 
   Future<void> _save() async {
+    if (_busy) return;
+    setState(() => _busy = true);
     await store.updateProfile(
-      displayName: _nameCtrl.text,
-      bio: _bioCtrl.text,
+      displayName: _name.text.trim().isEmpty ? null : _name.text.trim(),
+      bio: _bio.text.trim(),
       status: _status,
-      avatarPath: _avatarPath,
-      clearAvatar: _clearAvatar,
+      avatarPath: _avatar,
     );
     if (!mounted) return;
-    if (widget.onDone != null) {
-      widget.onDone!();
-    } else {
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(store.strings.t('saved_successfully'))),
-      );
-    }
+    setState(() => _busy = false);
+    Pulse.celebrate();
+    Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = store.strings;
-    final theme = Theme.of(context);
-    final u = store.currentUser;
+    final me = store.currentUser;
+    final statuses = ['available', 'busy', 'dnd', 'offline'];
     return Scaffold(
-      appBar: widget.isFirstSetup ? null : AppBar(title: Text(s.t('edit_profile'))),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (widget.isFirstSetup) ...[
-                const SizedBox(height: 10),
-                Center(child: ShadowLogo(size: 76)),
-                const SizedBox(height: 16),
-                Text(s.t('profile_setup_title'),
-                    textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
-                const SizedBox(height: 6),
-                Text(s.t('profile_setup_sub'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.62))),
-                const SizedBox(height: 10),
-              ],
-              if (u != null)
-                Center(
-                  child: Chip(
-                    avatar: const Icon(Icons.alternate_email, size: 16),
-                    label: Text(u.handle,
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
+      appBar: AppBar(title: Text(widget.isSetup ? s.t('profile_setup_title') : s.t('edit_profile'))),
+      body: MeshBackground(
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 24),
+            child: Column(children: [
+              Text(widget.isSetup ? s.t('profile_setup_sub') : s.t('edit_profile'),
+                  textAlign: TextAlign.center, style: TextStyle(color: G.muted(context), fontSize: 13)),
+              const SizedBox(height: 18),
+              // avatar with edit button + visitors counter
+              Stack(children: [
+                UserAvatar(imagePath: _avatar, name: _name.text.isEmpty ? (me?.displayName ?? 'S') : _name.text, radius: 46),
+                PositionedDirectional(
+                  bottom: 2, end: 2,
+                  child: TapScale(
+                    onTap: _pickPhoto,
+                    child: Container(
+                      width: 30, height: 30,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: G.teal, border: Border.all(color: Colors.white, width: 2), boxShadow: [BoxShadow(color: G.teal.withValues(alpha: 0.4), blurRadius: 8)]),
+                      child: const Icon(Icons.edit_outlined, size: 15, color: Colors.white),
+                    ),
                   ),
                 ),
-              const SizedBox(height: 24),
-              Center(
-                child: Stack(
-                  children: [
-                    UserAvatar(
-                      imagePath: _clearAvatar ? null : _avatarPath,
-                      name: _nameCtrl.text.isEmpty ? 'S' : _nameCtrl.text,
-                      radius: 56,
-                    ),
-                    PositionedDirectional(
-                      bottom: 0,
-                      end: 0,
-                      child: GestureDetector(
-                        onTap: _pick,
+              ]),
+              const SizedBox(height: 10),
+              Wrap(spacing: 8, children: [
+                TapScale(onTap: _pickPhoto, child: _chip(Icons.photo_outlined, s.t('choose_avatar'))),
+                if (_avatar != null)
+                  TapScale(onTap: () => setState(() => _avatar = null), child: _chip(Icons.delete_outline, s.t('remove_photo'), danger: true)),
+              ]),
+              const SizedBox(height: 10),
+              if (me != null)
+                GlassBox(
+                  a: 0.12,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    const Icon(Icons.visibility_outlined, size: 17, color: G.teal),
+                    const SizedBox(width: 7),
+                    AnimatedCounter(value: me.profileViews, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                    const SizedBox(width: 5),
+                    Text(s.t('profile_views'), style: TextStyle(color: G.muted(context), fontSize: 12.5)),
+                    if (me.verified) ...[const SizedBox(width: 8), const VerifiedBadge(size: 16)],
+                  ]),
+                ),
+              const SizedBox(height: 18),
+              GlassBox(
+                a: 0.13,
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  TextField(
+                    controller: _name,
+                    decoration: InputDecoration(labelText: s.t('display_name'), hintText: s.t('display_name_hint'), prefixIcon: const Icon(Icons.person_outline, size: 19, color: G.teal)),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _bio,
+                    maxLines: 2,
+                    decoration: InputDecoration(labelText: s.t('bio'), hintText: s.t('bio_hint'), prefixIcon: const Icon(Icons.edit_outlined, size: 19, color: G.teal)),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(s.t('status_label'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final st in statuses)
+                      TapScale(
+                        onTap: () => setState(() => _status = st),
                         child: Container(
-                          padding: const EdgeInsets.all(10),
+                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
                           decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(0xFF00A884),
-                            border: Border.all(color: Colors.white, width: 2),
+                            borderRadius: BorderRadius.circular(20),
+                            color: _status == st ? G.teal : G.glass(context, a: 0.10),
+                            border: Border.all(color: _status == st ? G.teal : G.glass(context, a: 0.14)),
                           ),
-                          child: const Icon(Icons.camera_alt, size: 19, color: Colors.white),
+                          child: Text(s.t('status_$st'), style: TextStyle(color: _status == st ? Colors.white : null, fontSize: 13, fontWeight: FontWeight.w700)),
                         ),
                       ),
-                    ),
-                  ],
-                ),
+                  ]),
+                  const SizedBox(height: 18),
+                  Center(child: GButton(label: s.t('save_continue'), icon: Icons.check, loading: _busy, onPressed: _save)),
+                ]),
               ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  TextButton.icon(
-                    onPressed: _pick,
-                    icon: const Icon(Icons.add_a_photo_outlined, size: 18),
-                    label: Text(s.t('choose_avatar')),
-                  ),
-                  if ((_avatarPath != null && _avatarPath!.isNotEmpty) || u?.avatarPath != null)
-                    if (!_clearAvatar)
-                      TextButton.icon(
-                        onPressed: _remove,
-                        icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
-                        label: Text(s.t('remove_photo'),
-                            style: const TextStyle(color: Colors.redAccent)),
-                      ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _nameCtrl,
-                decoration: InputDecoration(
-                  labelText: s.t('display_name'),
-                  hintText: s.t('display_name_hint'),
-                  prefixIcon: const Icon(Icons.person_outline),
-                ),
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _bioCtrl,
-                maxLines: 3,
-                decoration: InputDecoration(
-                  labelText: s.t('bio'),
-                  hintText: s.t('bio_hint'),
-                  prefixIcon: const Icon(Icons.notes_outlined),
-                ),
-              ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
-                value: _status,
-                decoration: InputDecoration(
-                  labelText: s.t('status'),
-                  prefixIcon: const Icon(Icons.circle_outlined),
-                ),
-                items: [
-                  DropdownMenuItem(value: 'available', child: Text(s.t('status_available'))),
-                  DropdownMenuItem(value: 'busy', child: Text(s.t('status_busy'))),
-                  DropdownMenuItem(value: 'dnd', child: Text(s.t('status_dnd'))),
-                  DropdownMenuItem(value: 'offline', child: Text(s.t('status_offline'))),
-                ],
-                onChanged: (v) => setState(() => _status = v ?? 'available'),
-              ),
-              const SizedBox(height: 28),
-              PrimaryActionButton(
-                label: widget.isFirstSetup ? s.t('save_continue') : s.t('save_changes'),
-                icon: Icons.check,
-                onPressed: _save,
-              ),
-              if (widget.isFirstSetup) ...[
-                const SizedBox(height: 10),
-                Center(
-                  child: TextButton(
-                    onPressed: widget.onDone,
-                    child: Text(s.t('skip')),
-                  ),
-                ),
-              ],
-            ],
+            ]),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _chip(IconData icon, String label, {bool danger = false}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        color: (danger ? G.danger : G.teal).withValues(alpha: 0.12),
+        border: Border.all(color: (danger ? G.danger : G.teal).withValues(alpha: 0.3)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(icon, size: 15, color: danger ? G.danger : G.teal),
+        const SizedBox(width: 6),
+        Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: danger ? G.danger : G.teal)),
+      ]),
     );
   }
 }

@@ -1,402 +1,256 @@
 import 'package:flutter/material.dart';
 
+import '../core/design.dart';
+import '../core/pulse.dart';
 import '../core/store.dart';
-import '../core/theme.dart';
 import '../widgets/common.dart';
-import 'auth_screen.dart';
 import 'profile_setup_screen.dart';
 
-/// Settings: profile, language (AR RTL / EN LTR), appearance, toggles,
-/// optional AI key, about — and the OWNER-ONLY verification panel.
 class SettingsScreen extends StatelessWidget {
   final ShadowStore store;
   const SettingsScreen({super.key, required this.store});
 
   @override
   Widget build(BuildContext context) {
-    final s = store.strings;
-    final theme = Theme.of(context);
-    final me = store.currentUser;
-
-    return Scaffold(
-      appBar: AppBar(title: Text(s.t('settings'))),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Profile header
-          Card(
-            child: ListTile(
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              leading: UserAvatar(
-                imagePath: me?.avatarPath,
-                name: me?.displayName ?? 'S',
-                radius: 28,
-              ),
-              title: Row(
+    return AnimatedBuilder(
+      animation: store,
+      builder: (ctx, _) {
+        final s = store.strings;
+        final me = store.currentUser;
+        return Scaffold(
+          appBar: AppBar(title: Text(s.t('settings'))),
+          body: MeshBackground(
+            child: SafeArea(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 26),
                 children: [
-                  Flexible(
-                    child: Text(me?.displayName ?? '',
-                        overflow: TextOverflow.ellipsis),
-                  ),
-                  if (me?.verified == true) ...[
-                    const SizedBox(width: 6),
-                    const VerifiedBadge(),
-                  ],
-                  if (me?.isOwner == true) ...[
-                    const SizedBox(width: 8),
-                    Chip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: const Icon(Icons.admin_panel_settings,
-                          size: 15, color: ShadowPalette.gold),
-                      label: Text(s.t('owner_badge'),
-                          style: const TextStyle(
-                              fontSize: 11.5, fontWeight: FontWeight.w800)),
-                    ),
-                  ],
-                ],
-              ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(me?.handle ?? '',
-                      textDirection: TextDirection.ltr),
-                  if ((me?.bio ?? '').isNotEmpty)
-                    Text(me!.bio,
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                ],
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                    builder: (_) => ProfileSetupScreen(store: store)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Language
-          _SectionTitle(s.t('language')),
-          Card(
-            child: RadioGroup<String>(
-              groupValue: store.languageCode,
-              onChanged: (v) => store.setLanguage(v ?? 'ar'),
-              child: const Column(
-                children: [
-                  RadioListTile<String>(
-                    value: 'ar',
-                    title: Text('العربية'),
-                  ),
-                  RadioListTile<String>(
-                    value: 'en',
-                    title: Text('English'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // Appearance
-          _SectionTitle(s.t('app_theme')),
-          Card(
-            child: RadioGroup<String>(
-              groupValue: store.themeMode,
-              onChanged: (v) => store.setThemeMode(v ?? 'dark'),
-              child: Column(
-                children: [
-                RadioListTile<String>(
-                  value: 'dark',
-                  title: Text(s.t('dark')),
-                  secondary: const Icon(Icons.dark_mode_outlined),
-                ),
-                RadioListTile<String>(
-                  value: 'light',
-                  title: Text(s.t('light')),
-                  secondary: const Icon(Icons.light_mode_outlined),
-                ),
-                RadioListTile<String>(
-                  value: 'system',
-                  title: Text(s.t('follow_system')),
-                  secondary: const Icon(Icons.phone_android_outlined),
-                ),
-              ],
-            ),
-          ),
-          ),
-          const SizedBox(height: 16),
-
-          // Preferences
-          _SectionTitle(s.t('notifications')),
-          Card(
-            child: Column(
-              children: [
-                SwitchListTile(
-                  value: store.notificationsOn,
-                  title: Text(s.t('notifications')),
-                  secondary: const Icon(Icons.notifications_outlined),
-                  onChanged: store.setNotifications,
-                ),
-                SwitchListTile(
-                  value: store.hidePhone,
-                  title: Text(s.t('hide_phone')),
-                  secondary: const Icon(Icons.phone_iphone_outlined),
-                  onChanged: store.setHidePhone,
-                ),
-                SwitchListTile(
-                  value: store.readReceipts,
-                  title: Text(s.t('read_receipts')),
-                  secondary: const Icon(Icons.done_all),
-                  onChanged: store.setReadReceipts,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // AI key (optional advanced model)
-          _SectionTitle(s.t('ai_key_title')),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(s.t('ai_key_sub'), style: theme.textTheme.bodySmall),
-                  const SizedBox(height: 12),
-                  _AiKeyForm(store: store),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-
-          // OWNER-ONLY verification panel
-          if (store.isOwner) ...[
-            _SectionTitle(s.t('admin_panel')),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.admin_panel_settings,
-                            color: ShadowPalette.gold),
-                        const SizedBox(width: 8),
+                  // profile card
+                  TapScale(
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ProfileSetupScreen(store: store))),
+                    child: GlassBox(
+                      a: 0.13,
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                      child: Row(children: [
+                        UserAvatar(imagePath: me?.avatarPath, name: me?.displayName ?? 'S', radius: 26),
+                        const SizedBox(width: 13),
                         Expanded(
-                          child: Text(s.t('admin_panel_sub'),
-                              style: theme.textTheme.bodySmall),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            NameWithBadge(me?.displayName ?? '', verified: me?.verified ?? false, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                            const SizedBox(height: 2),
+                            Text(me?.handle ?? '', style: TextStyle(fontSize: 12.5, color: G.muted(context))),
+                            if (me != null) ...[
+                              const SizedBox(height: 3),
+                              Row(mainAxisSize: MainAxisSize.min, children: [
+                                const Icon(Icons.visibility_outlined, size: 14, color: G.teal),
+                                const SizedBox(width: 5),
+                                AnimatedCounter(value: me.profileViews, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                                const SizedBox(width: 4),
+                                Text(s.t('profile_views'), style: TextStyle(fontSize: 12, color: G.muted(context))),
+                                const SizedBox(width: 10),
+                                const Icon(Icons.emoji_events_outlined, size: 14, color: G.gold),
+                                const SizedBox(width: 4),
+                                Text('${store.myPoints} ${s.t('my_points')}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: G.gold)),
+                              ]),
+                            ],
+                          ]),
                         ),
-                      ],
+                        const Icon(Icons.arrow_forward_ios_outlined, size: 15, color: G.teal),
+                      ]),
                     ),
+                  ),
+                  const SizedBox(height: 14),
+                  _sectionTitle(s.t('language')),
+                  _card(context, [
+                    _seg(context, [
+                      ('العربية', store.languageCode == 'ar', () => store.setLanguage('ar')),
+                      ('English', store.languageCode == 'en', () => store.setLanguage('en')),
+                    ]),
+                  ]),
+                  const SizedBox(height: 12),
+                  _sectionTitle(s.t('app_theme')),
+                  _card(context, [
+                    _seg(context, [
+                      (s.t('dark'), store.themeMode == 'dark', () => store.setThemeMode('dark')),
+                      (s.t('light'), store.themeMode == 'light', () => store.setThemeMode('light')),
+                      (s.t('follow_system'), store.themeMode == 'system', () => store.setThemeMode('system')),
+                    ]),
+                  ]),
+                  const SizedBox(height: 12),
+                  _sectionTitle(s.t('settings')),
+                  _card(context, [
+                    _switchTile(Icons.notifications_outlined, G.teal, s.t('notifications'), store.notificationsOn, store.setNotifications),
+                    _divider(),
+                    _switchTile(Icons.volume_up_outlined, G.violet, s.t('sound'), store.soundOn, (v) { store.setSound(v); Pulse.soundOn = v; }),
+                    _divider(),
+                    _switchTile(Icons.vibration_outlined, G.pink, s.t('haptics'), store.hapticsOn, (v) { store.setHaptics(v); Pulse.hapticsOn = v; }),
+                    _divider(),
+                    _switchTile(Icons.phone_android_outlined, G.blue, s.t('hide_phone'), store.hidePhone, store.setHidePhone),
+                    _divider(),
+                    _switchTile(Icons.done_all, G.gold, s.t('read_receipts'), store.readReceipts, store.setReadReceipts),
+                  ]),
+                  const SizedBox(height: 12),
+                  _sectionTitle(s.t('about_app')),
+                  _card(context, [
+                    ListTile(
+                      leading: const Icon(Icons.info_outline, color: G.teal, size: 20),
+                      title: Text(s.t('about_app')),
+                      subtitle: Text(s.t('about_app_sub')),
+                    ),
+                    _divider(),
+                    ListTile(
+                      leading: const Icon(Icons.new_releases_outlined, color: G.violet, size: 20),
+                      title: Text(s.t('version_label')),
+                      trailing: const Text('4.0.0', style: TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                  ]),
+                  if (store.isOwner) ...[
                     const SizedBox(height: 16),
-                    Text(s.t('verified_users'),
-                        style: theme.textTheme.titleSmall),
-                    const SizedBox(height: 8),
-                    ..._ownerUserRows(context),
-                    const SizedBox(height: 16),
-                    Text(s.t('verified_channels'),
-                        style: theme.textTheme.titleSmall),
-                    const SizedBox(height: 8),
-                    ..._ownerChannelRows(context),
+                    _adminPanel(context, s),
+                  ] else ...[
+                    const SizedBox(height: 14),
+                    Center(child: Text(s.t('owner_only_hint'), style: TextStyle(color: G.muted(context), fontSize: 12))),
                   ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-          ] else ...[
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                    color: theme.dividerColor.withValues(alpha: 0.6)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.verified_user_outlined,
-                      color: ShadowPalette.gold),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(s.t('owner_only_hint'),
-                        style: theme.textTheme.bodySmall),
+                  const SizedBox(height: 18),
+                  Center(
+                    child: TapScale(
+                      onTap: () => _confirmLogout(context, s),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+                        decoration: BoxDecoration(color: G.danger.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20), border: Border.all(color: G.danger.withValues(alpha: 0.32))),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.logout_outlined, size: 17, color: G.danger),
+                          const SizedBox(width: 7),
+                          Text(s.t('logout'), style: const TextStyle(color: G.danger, fontWeight: FontWeight.w800, fontSize: 13.5)),
+                        ]),
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-          ],
+          ),
+        );
+      },
+    );
+  }
 
-          // About
-          _SectionTitle(s.t('about_app')),
-          Card(
-            child: ListTile(
-              leading: const ShadowLogo(size: 44),
-              title: Text(s.t('app_name')),
-              subtitle: Text(
-                  '${s.t('about_app_sub')}\n${s.t('version_label')}: 3.0.0'),
+  Widget _sectionTitle(String t, [BuildContext? ctx]) {
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 4, bottom: 7),
+      child: Text(t, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: ctx == null ? G.teal : G.muted(ctx))),
+    );
+  }
+
+  Widget _card(BuildContext context, List<Widget> children) {
+    return GlassBox(a: 0.12, padding: const EdgeInsets.symmetric(vertical: 4), child: Column(children: children));
+  }
+
+  Widget _divider() => const Divider(height: 1, indent: 56, endIndent: 16);
+
+  Widget _seg(BuildContext context, List<(String, bool, VoidCallback)> opts) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      child: Row(children: [
+        for (final (label, active, onTap) in opts)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: TapScale(
+                onTap: onTap,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  height: 38,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    color: active ? G.teal : G.glass(context, a: 0.10),
+                    border: Border.all(color: active ? G.teal : G.glass(context, a: 0.14)),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: active ? Colors.white : null)),
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 20),
+      ]),
+    );
+  }
 
-          OutlinedButton.icon(
-            icon: const Icon(Icons.logout, color: Colors.redAccent),
-            label: Text(s.t('logout'),
-                style: const TextStyle(color: Colors.redAccent)),
+  Widget _switchTile(IconData icon, Color color, String label, bool value, ValueChanged<bool> onChanged) {
+    return SwitchListTile(
+      secondary: Icon(icon, color: color, size: 20),
+      title: Text(label, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+      value: value,
+      activeThumbColor: G.teal,
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _adminPanel(BuildContext context, dynamic s) {
+    final others = store.users.values.where((u) => !u.isOwner).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsetsDirectional.only(start: 4, bottom: 7),
+        child: Row(children: [
+          const Icon(Icons.admin_panel_settings_outlined, size: 16, color: G.gold),
+          const SizedBox(width: 6),
+          Text(s.t('admin_panel'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: G.gold)),
+        ]),
+      ),
+      GlassBox(
+        a: 0.12,
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(s.t('admin_panel_sub'), style: TextStyle(fontSize: 12, color: G.muted(context), height: 1.5)),
+          const SizedBox(height: 10),
+          Text(s.t('verified_users'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+          for (final u in others)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(u.displayName, overflow: TextOverflow.ellipsis)),
+                const SizedBox(width: 6),
+                Text(u.handle, style: TextStyle(fontSize: 11.5, color: G.muted(context))),
+              ]),
+              value: u.verified,
+              activeThumbColor: G.verified,
+              onChanged: (v) => store.setUserVerified(u.username, v),
+            ),
+          const SizedBox(height: 6),
+          Text(s.t('verified_channels'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+          for (final c in store.channels)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(c.name),
+              subtitle: Text(c.handle, style: TextStyle(fontSize: 11.5, color: G.muted(context))),
+              value: c.verified,
+              activeThumbColor: G.verified,
+              onChanged: (v) => store.setChannelVerified(c.id, v),
+            ),
+          const SizedBox(height: 6),
+        ]),
+      ),
+    ]);
+  }
+
+  void _confirmLogout(BuildContext context, dynamic s) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text(s.t('logout_confirm')),
+        content: Text(s.t('logout_confirm_sub')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.t('cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: G.danger, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
             onPressed: () async {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text(s.t('logout_confirm')),
-                  content: Text(s.t('logout_confirm_sub')),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: Text(s.t('cancel'))),
-                    FilledButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(s.t('logout'))),
-                  ],
-                ),
-              );
-              if (ok == true) {
-                await store.logout();
-                if (!context.mounted) return;
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(
-                      builder: (_) => AuthScreen(store: store)),
-                  (r) => false,
-                );
-              }
+              Navigator.pop(ctx);
+              await store.logout();
             },
+            child: Text(s.t('logout')),
           ),
-          const SizedBox(height: 24),
         ],
       ),
-    );
-  }
-
-  List<Widget> _ownerUserRows(BuildContext context) {
-    final s = store.strings;
-    final list = store.users.values.toList()
-      ..sort((a, b) => a.displayName.compareTo(b.displayName));
-    return list.map((u) {
-      return SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: u.verified,
-        title: NameWithBadge(u.displayName, verified: u.verified),
-        subtitle: Text(u.handle, textDirection: TextDirection.ltr),
-        onChanged: u.isOwner
-            ? null // owner badge cannot be removed from self
-            : (v) => store.setUserVerified(u.username, v),
-        secondary: UserAvatar(
-            imagePath: u.avatarPath, name: u.displayName, radius: 20),
-      );
-    }).toList();
-  }
-
-  List<Widget> _ownerChannelRows(BuildContext context) {
-    return store.channels.map((ch) {
-      return SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        value: ch.verified,
-        title: NameWithBadge(ch.name, verified: ch.verified),
-        subtitle: Text(ch.handle, textDirection: TextDirection.ltr),
-        onChanged: (v) => store.setChannelVerified(ch.id, v),
-        secondary: const CircleAvatar(
-          radius: 20,
-          backgroundColor: Color(0xFF1B2F4D),
-          child: Icon(Icons.campaign, color: Colors.white, size: 20),
-        ),
-      );
-    }).toList();
-  }
-}
-
-class _SectionTitle extends StatelessWidget {
-  final String text;
-  const _SectionTitle(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, left: 4),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-              color: ShadowPalette.teal,
-              fontWeight: FontWeight.w800,
-            ),
-      ),
-    );
-  }
-}
-
-class _AiKeyForm extends StatefulWidget {
-  final ShadowStore store;
-  const _AiKeyForm({required this.store});
-
-  @override
-  State<_AiKeyForm> createState() => _AiKeyFormState();
-}
-
-class _AiKeyFormState extends State<_AiKeyForm> {
-  late final TextEditingController _keyCtrl;
-  late final TextEditingController _modelCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _keyCtrl = TextEditingController(text: widget.store.aiApiKey ?? '');
-    _modelCtrl = TextEditingController(text: widget.store.aiModel);
-  }
-
-  @override
-  void dispose() {
-    _keyCtrl.dispose();
-    _modelCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = widget.store.strings;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _keyCtrl,
-          obscureText: true,
-          decoration: InputDecoration(
-            labelText: s.t('ai_key_title'),
-            hintText: s.t('ai_key_hint'),
-            prefixIcon: const Icon(Icons.vpn_key_outlined),
-          ),
-        ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _modelCtrl,
-          decoration: InputDecoration(
-            labelText: s.t('ai_model_hint'),
-            prefixIcon: const Icon(Icons.model_training_outlined),
-          ),
-        ),
-        const SizedBox(height: 12),
-        FilledButton(
-          onPressed: () async {
-            await widget.store
-                .saveAiSettings(_keyCtrl.text, _modelCtrl.text);
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(s.t('ai_saved'))),
-            );
-          },
-          child: Text(s.t('ai_save')),
-        ),
-      ],
     );
   }
 }
