@@ -1,12 +1,12 @@
-/// Domain models for Shadow Chat v2.
+/// Domain models for Shadow Chat v3 — messenger-grade data layer.
 
 String normalizeUsername(String raw) =>
     raw.trim().replaceAll('@', '').toLowerCase();
 
 class AppUser {
-  String username; // without @, lowercase — the communication identity
+  String username;
   String displayName;
-  String passwordHash; // sha256 hex; empty for demo accounts
+  String passwordHash;
   String bio;
   String status; // available | busy | dnd | offline
   String? avatarPath;
@@ -50,6 +50,20 @@ class AppUser {
       );
 }
 
+class PollOption {
+  String text;
+  int votes;
+  bool votedByMe;
+  PollOption({required this.text, this.votes = 0, this.votedByMe = false});
+  Map<String, dynamic> toJson() =>
+      {'text': text, 'votes': votes, 'votedByMe': votedByMe};
+  factory PollOption.fromJson(Map<String, dynamic> j) => PollOption(
+        text: j['text'] as String? ?? '',
+        votes: (j['votes'] as num?)?.toInt() ?? 0,
+        votedByMe: j['votedByMe'] as bool? ?? false,
+      );
+}
+
 class ChatMessage {
   String id;
   String senderUsername;
@@ -57,13 +71,17 @@ class ChatMessage {
   String text;
   DateTime time;
   bool edited;
-  String? replyTo;
+  String? replyToText;
+  String? replyToSender;
   String? attachmentName;
-  String? attachmentKind; // photo | file
+  String? attachmentKind; // photo | file | voice
   String? attachmentPath;
-  bool isVoice;
   int voiceSeconds;
-  String? reaction; // my reaction emoji
+  String? reaction;
+  // poll
+  String? pollQuestion;
+  List<PollOption> pollOptions;
+  bool pollMultiple;
 
   ChatMessage({
     required this.id,
@@ -72,14 +90,21 @@ class ChatMessage {
     required this.text,
     required this.time,
     this.edited = false,
-    this.replyTo,
+    this.replyToText,
+    this.replyToSender,
     this.attachmentName,
     this.attachmentKind,
     this.attachmentPath,
-    this.isVoice = false,
     this.voiceSeconds = 0,
     this.reaction,
+    this.pollQuestion,
+    this.pollOptions = const [],
+    this.pollMultiple = false,
   });
+
+  bool get isVoice => attachmentKind == 'voice';
+  bool get isPoll => pollQuestion != null && pollOptions.isNotEmpty;
+  int get pollTotal => pollOptions.fold(0, (a, o) => a + o.votes);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -88,13 +113,16 @@ class ChatMessage {
         'text': text,
         'time': time.toIso8601String(),
         'edited': edited,
-        'replyTo': replyTo,
+        'replyToText': replyToText,
+        'replyToSender': replyToSender,
         'attachmentName': attachmentName,
         'attachmentKind': attachmentKind,
         'attachmentPath': attachmentPath,
-        'isVoice': isVoice,
         'voiceSeconds': voiceSeconds,
         'reaction': reaction,
+        'pollQuestion': pollQuestion,
+        'pollOptions': pollOptions.map((o) => o.toJson()).toList(),
+        'pollMultiple': pollMultiple,
       };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -104,13 +132,19 @@ class ChatMessage {
         text: j['text'] as String? ?? '',
         time: DateTime.tryParse(j['time'] as String? ?? '') ?? DateTime.now(),
         edited: j['edited'] as bool? ?? false,
-        replyTo: j['replyTo'] as String?,
+        replyToText: j['replyToText'] as String?,
+        replyToSender: j['replyToSender'] as String?,
         attachmentName: j['attachmentName'] as String?,
         attachmentKind: j['attachmentKind'] as String?,
         attachmentPath: j['attachmentPath'] as String?,
-        isVoice: j['isVoice'] as bool? ?? false,
         voiceSeconds: (j['voiceSeconds'] as num?)?.toInt() ?? 0,
         reaction: j['reaction'] as String?,
+        pollQuestion: j['pollQuestion'] as String?,
+        pollOptions: (j['pollOptions'] as List?)
+                ?.map((e) => PollOption.fromJson(Map<String, dynamic>.from(e as Map)))
+                .toList() ??
+            const [],
+        pollMultiple: j['pollMultiple'] as bool? ?? false,
       );
 }
 
@@ -118,7 +152,7 @@ class ChatThread {
   String id;
   String kind; // direct | group | ai
   String title;
-  String username; // handle without @ (for direct/ai) or group handle
+  String username;
   String subtitle;
   List<String> memberUsernames;
   List<ChatMessage> messages;
@@ -195,6 +229,7 @@ class ChannelPost {
   int views;
   String? attachmentName;
   String? attachmentKind;
+  String? attachmentPath;
 
   ChannelPost({
     required this.id,
@@ -203,6 +238,7 @@ class ChannelPost {
     this.views = 0,
     this.attachmentName,
     this.attachmentKind,
+    this.attachmentPath,
   });
 
   Map<String, dynamic> toJson() => {
@@ -212,6 +248,7 @@ class ChannelPost {
         'views': views,
         'attachmentName': attachmentName,
         'attachmentKind': attachmentKind,
+        'attachmentPath': attachmentPath,
       };
 
   factory ChannelPost.fromJson(Map<String, dynamic> j) => ChannelPost(
@@ -221,13 +258,14 @@ class ChannelPost {
         views: (j['views'] as num?)?.toInt() ?? 0,
         attachmentName: j['attachmentName'] as String?,
         attachmentKind: j['attachmentKind'] as String?,
+        attachmentPath: j['attachmentPath'] as String?,
       );
 }
 
 class Channel {
   String id;
   String name;
-  String username; // without @
+  String username;
   String description;
   String ownerUsername;
   bool verified;
@@ -282,16 +320,9 @@ class AiTask {
   String text;
   bool done;
   DateTime createdAt;
-
   AiTask({required this.id, required this.text, this.done = false, required this.createdAt});
-
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'text': text,
-        'done': done,
-        'createdAt': createdAt.toIso8601String(),
-      };
-
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'text': text, 'done': done, 'createdAt': createdAt.toIso8601String()};
   factory AiTask.fromJson(Map<String, dynamic> j) => AiTask(
         id: j['id'] as String,
         text: j['text'] as String? ?? '',
@@ -300,7 +331,6 @@ class AiTask {
       );
 }
 
-/// A nearby person (demo positions are generated around the real GPS fix).
 class NearbyPerson {
   final String username;
   final String displayName;
@@ -309,7 +339,6 @@ class NearbyPerson {
   final bool verified;
   final double distanceMeters;
   final String? avatarPath;
-
   const NearbyPerson({
     required this.username,
     required this.displayName,
@@ -319,6 +348,5 @@ class NearbyPerson {
     required this.distanceMeters,
     this.avatarPath,
   });
-
   String get handle => '@$username';
 }

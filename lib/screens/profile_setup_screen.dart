@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
+import '../core/media_tools.dart';
 import '../core/store.dart';
 import '../widgets/common.dart';
 
-/// Post-registration profile step (and reusable for later edits):
-/// display name, optional photo, bio and status.
+/// Profile setup / edit: name, optional photo (preview -> change/remove),
+/// bio, status. Buttons are correctly sized, permissions just-in-time.
 class ProfileSetupScreen extends StatefulWidget {
   final ShadowStore store;
   final bool isFirstSetup;
@@ -47,59 +47,19 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     super.dispose();
   }
 
-  Future<void> _pick(ImageSource source) async {
-    final file = await ImagePicker()
-        .pickImage(source: source, maxWidth: 512, maxHeight: 512);
-    if (file == null || !mounted) return;
+  Future<void> _pick() async {
+    final path = await MediaTools.pickFromSheet(context);
+    if (path == null || !mounted) return;
     setState(() {
-      _avatarPath = file.path;
+      _avatarPath = path;
       _clearAvatar = false;
     });
   }
 
-  void _sheet() {
-    final s = store.strings;
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: Text(s.t('gallery')),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pick(ImageSource.gallery);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(s.t('camera')),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pick(ImageSource.camera);
-              },
-            ),
-            if (_avatarPath != null || store.currentUser?.avatarPath != null)
-              ListTile(
-                leading:
-                    const Icon(Icons.delete_outline, color: Colors.redAccent),
-                title: Text(s.t('remove_photo'),
-                    style: const TextStyle(color: Colors.redAccent)),
-                onTap: () {
-                  Navigator.pop(ctx);
-                  setState(() {
-                    _avatarPath = null;
-                    _clearAvatar = true;
-                  });
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+  void _remove() => setState(() {
+        _avatarPath = null;
+        _clearAvatar = true;
+      });
 
   Future<void> _save() async {
     await store.updateProfile(
@@ -126,29 +86,25 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     final theme = Theme.of(context);
     final u = store.currentUser;
     return Scaffold(
-      appBar: widget.isFirstSetup
-          ? null
-          : AppBar(title: Text(s.t('edit_profile'))),
+      appBar: widget.isFirstSetup ? null : AppBar(title: Text(s.t('edit_profile'))),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(22),
+          padding: const EdgeInsets.all(24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (widget.isFirstSetup) ...[
-                const SizedBox(height: 12),
-                Center(child: ShadowLogo(size: 72)),
+                const SizedBox(height: 10),
+                Center(child: ShadowLogo(size: 76)),
                 const SizedBox(height: 16),
                 Text(s.t('profile_setup_title'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineMedium),
+                    textAlign: TextAlign.center, style: theme.textTheme.headlineMedium),
                 const SizedBox(height: 6),
                 Text(s.t('profile_setup_sub'),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurface
-                            .withValues(alpha: 0.65))),
-                const SizedBox(height: 8),
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.62))),
+                const SizedBox(height: 10),
               ],
               if (u != null)
                 Center(
@@ -159,28 +115,28 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                         style: const TextStyle(fontWeight: FontWeight.w800)),
                   ),
                 ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 24),
               Center(
                 child: Stack(
                   children: [
                     UserAvatar(
                       imagePath: _clearAvatar ? null : _avatarPath,
                       name: _nameCtrl.text.isEmpty ? 'S' : _nameCtrl.text,
-                      radius: 52,
+                      radius: 56,
                     ),
                     PositionedDirectional(
                       bottom: 0,
                       end: 0,
                       child: GestureDetector(
-                        onTap: _sheet,
+                        onTap: _pick,
                         child: Container(
-                          padding: const EdgeInsets.all(9),
-                          decoration: const BoxDecoration(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: Color(0xFF14B8A6),
+                            color: const Color(0xFF00A884),
+                            border: Border.all(color: Colors.white, width: 2),
                           ),
-                          child: const Icon(Icons.camera_alt,
-                              size: 18, color: Colors.white),
+                          child: const Icon(Icons.camera_alt, size: 19, color: Colors.white),
                         ),
                       ),
                     ),
@@ -188,7 +144,24 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              TextButton(onPressed: _sheet, child: Text(s.t('choose_avatar'))),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  TextButton.icon(
+                    onPressed: _pick,
+                    icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+                    label: Text(s.t('choose_avatar')),
+                  ),
+                  if ((_avatarPath != null && _avatarPath!.isNotEmpty) || u?.avatarPath != null)
+                    if (!_clearAvatar)
+                      TextButton.icon(
+                        onPressed: _remove,
+                        icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+                        label: Text(s.t('remove_photo'),
+                            style: const TextStyle(color: Colors.redAccent)),
+                      ),
+                ],
+              ),
               const SizedBox(height: 16),
               TextField(
                 controller: _nameCtrl,
@@ -216,29 +189,26 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
                   prefixIcon: const Icon(Icons.circle_outlined),
                 ),
                 items: [
-                  DropdownMenuItem(
-                      value: 'available', child: Text(s.t('status_available'))),
-                  DropdownMenuItem(
-                      value: 'busy', child: Text(s.t('status_busy'))),
-                  DropdownMenuItem(
-                      value: 'dnd', child: Text(s.t('status_dnd'))),
-                  DropdownMenuItem(
-                      value: 'offline', child: Text(s.t('status_offline'))),
+                  DropdownMenuItem(value: 'available', child: Text(s.t('status_available'))),
+                  DropdownMenuItem(value: 'busy', child: Text(s.t('status_busy'))),
+                  DropdownMenuItem(value: 'dnd', child: Text(s.t('status_dnd'))),
+                  DropdownMenuItem(value: 'offline', child: Text(s.t('status_offline'))),
                 ],
                 onChanged: (v) => setState(() => _status = v ?? 'available'),
               ),
-              const SizedBox(height: 24),
-              FilledButton(
+              const SizedBox(height: 28),
+              PrimaryActionButton(
+                label: widget.isFirstSetup ? s.t('save_continue') : s.t('save_changes'),
+                icon: Icons.check,
                 onPressed: _save,
-                child: Text(widget.isFirstSetup
-                    ? s.t('save_continue')
-                    : s.t('save_changes')),
               ),
               if (widget.isFirstSetup) ...[
                 const SizedBox(height: 10),
-                TextButton(
-                  onPressed: widget.onDone,
-                  child: Text(s.t('skip')),
+                Center(
+                  child: TextButton(
+                    onPressed: widget.onDone,
+                    child: Text(s.t('skip')),
+                  ),
                 ),
               ],
             ],

@@ -558,7 +558,7 @@ class ShadowStore extends ChangeNotifier {
   }
 
   Future<void> sendMessage(String threadId, String text,
-      {String? attachmentName, String? attachmentKind, String? attachmentPath, bool isVoice = false, int voiceSeconds = 0, String? replyTo}) async {
+      {String? attachmentName, String? attachmentKind, String? attachmentPath, bool isVoice = false, int voiceSeconds = 0, String? replyToText, String? replyToSender, String? replyTo}) async {
     final t = threadById(threadId);
     final me = currentUser;
     if (t == null || me == null) return;
@@ -569,11 +569,11 @@ class ShadowStore extends ChangeNotifier {
       text: text,
       time: DateTime.now(),
       attachmentName: attachmentName,
-      attachmentKind: attachmentKind,
+      attachmentKind: attachmentKind ?? (isVoice ? 'voice' : null),
       attachmentPath: attachmentPath,
-      isVoice: isVoice,
       voiceSeconds: voiceSeconds,
-      replyTo: replyTo,
+      replyToText: replyToText ?? replyTo,
+      replyToSender: replyToSender,
     );
     t.messages.add(msg);
     await _save();
@@ -678,6 +678,48 @@ class ShadowStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> sendPoll(String threadId, String question, List<PollOption> options) async {
+    final t = threadById(threadId);
+    final me = currentUser;
+    if (t == null || me == null) return;
+    t.messages.add(ChatMessage(
+      id: 'poll_${DateTime.now().millisecondsSinceEpoch}',
+      senderUsername: me.username,
+      senderName: me.displayName,
+      text: '',
+      time: DateTime.now(),
+      pollQuestion: question,
+      pollOptions: options,
+      pollMultiple: false,
+    ));
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> votePoll(String threadId, String messageId, int optionIndex) async {
+    final t = threadById(threadId);
+    if (t == null) return;
+    for (final m in t.messages) {
+      if (m.id == messageId && m.isPoll && optionIndex >= 0 && optionIndex < m.pollOptions.length) {
+        final opt = m.pollOptions[optionIndex];
+        if (opt.votedByMe) {
+          opt.votedByMe = false;
+          opt.votes = (opt.votes - 1).clamp(0, 1 << 30);
+        } else {
+          // single-choice: clear others
+          for (final o in m.pollOptions) {
+            if (o.votedByMe) { o.votedByMe = false; o.votes = (o.votes - 1).clamp(0, 1 << 30); }
+          }
+          opt.votedByMe = true;
+          opt.votes += 1;
+        }
+        break;
+      }
+    }
+    await _save();
+    notifyListeners();
+  }
+
   // ---------------------------------------------------------------------------
   // Channels
   // ---------------------------------------------------------------------------
@@ -691,9 +733,11 @@ class ShadowStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addChannelPost(String channelId, String text) async {
+  Future<void> addChannelPost(String channelId, String text,
+      {String? attachmentPath, String? attachmentKind, String? attachmentName}) async {
     final ch = channels.where((c) => c.id == channelId).firstOrNull;
-    if (ch == null || text.trim().isEmpty) return;
+    if (ch == null) return;
+    if (text.trim().isEmpty && attachmentPath == null) return;
     ch.posts.insert(
       0,
       ChannelPost(
@@ -701,6 +745,9 @@ class ShadowStore extends ChangeNotifier {
         text: text.trim(),
         time: DateTime.now(),
         views: 0,
+        attachmentName: attachmentName,
+        attachmentKind: attachmentKind,
+        attachmentPath: attachmentPath,
       ),
     );
     await _save();

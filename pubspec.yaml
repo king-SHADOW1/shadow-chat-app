@@ -1,7 +1,7 @@
 name: shadow_chat
 description: Shadow Chat — secure elegant messaging with AI assistant, channels and nearby people.
 publish_to: 'none'
-version: 2.0.0+1
+version: 3.0.0+1
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -18,6 +18,9 @@ dependencies:
   geolocator: ^13.0.0
   http: ^1.2.2
   crypto: ^3.0.3
+  path_provider: ^2.1.4
+  record: ^6.1.2
+  permission_handler: ^11.3.1
 
 dev_dependencies:
   flutter_test:

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import '../core/models.dart';
+import '../core/permissions.dart';
 import '../core/store.dart';
 import '../widgets/common.dart';
 import 'chat_screen.dart';
@@ -88,12 +89,18 @@ class _NearbyScreenState extends State<NearbyScreen> {
         });
         return;
       }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
+      // Just-in-time: location permission is requested only here, when the
+      // user actually opens Nearby (never at app start).
+      final s = store.strings;
+      final granted = await PermissionService.ensureLocation(
+        context,
+        title: s.t('location_permission_title'),
+        body: s.t('location_permission_body'),
+        openSettingsLabel: s.t('open_settings'),
+        cancelLabel: s.t('cancel'),
+      );
+      if (!mounted) return;
+      if (!granted) {
         if (!mounted) return;
         setState(() {
           _denied = true;

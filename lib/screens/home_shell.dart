@@ -10,8 +10,8 @@ import 'chat_screen.dart';
 import 'nearby_screen.dart';
 import 'settings_screen.dart';
 
-/// Main shell: fixed bottom navigation (WhatsApp-style) + floating action
-/// button + quick-access shortcuts. Direction follows the app language.
+/// Main shell v3: teal app bar, WhatsApp-style chat list, fixed bottom
+/// navigation + floating action button. Direction follows the language.
 class HomeShell extends StatefulWidget {
   final ShadowStore store;
   const HomeShell({super.key, required this.store});
@@ -22,7 +22,6 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
-
   ShadowStore get store => widget.store;
 
   @override
@@ -30,29 +29,24 @@ class _HomeShellState extends State<HomeShell> {
     final s = store.strings;
     final pages = <Widget>[
       ChatsTab(store: store),
-      const ChannelsScreenPlaceholder(),
+      ChannelsScreen(store: store),
       AiScreen(store: store),
       NearbyScreen(store: store),
       SettingsScreen(store: store),
     ];
-    // Replace placeholder with the real channels screen (needs store).
-    pages[1] = ChannelsScreen(store: store);
-
     return Scaffold(
       body: IndexedStack(index: _index, children: pages),
       floatingActionButton: _index == 0
           ? FloatingActionButton(
-              onPressed: () => _newChatSheet(context),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                builder: (_) => _NewChatSheet(store: store),
+              ),
               tooltip: s.t('new_chat'),
-              child: const Icon(Icons.add),
+              child: const Icon(Icons.chat_outlined),
             )
-          : _index == 1
-              ? FloatingActionButton(
-                  onPressed: () => _newChannelHint(context),
-                  tooltip: s.t('new_channel'),
-                  child: const Icon(Icons.add),
-                )
-              : null,
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
@@ -86,33 +80,10 @@ class _HomeShellState extends State<HomeShell> {
       ),
     );
   }
-
-  void _newChannelHint(BuildContext context) {
-    // ChannelsScreen has its own + button; this FAB scrolls focus there.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(store.strings.t('new_channel'))),
-    );
-  }
-
-  void _newChatSheet(BuildContext context) {
-    final s = store.strings;
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (ctx) => _NewChatSheet(store: store),
-    );
-  }
 }
 
-/// Placeholder widget replaced at runtime (kept to satisfy const list).
-class ChannelsScreenPlaceholder extends StatelessWidget {
-  const ChannelsScreenPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
-}
-
-/// Chats tab: search + filters + pinned first + swipe-free long-press menu.
+/// WhatsApp-style chat list: search pill, filter chips, unread badges,
+/// ticks, pinned/muted indicators, long-press actions.
 class ChatsTab extends StatefulWidget {
   final ShadowStore store;
   const ChatsTab({super.key, required this.store});
@@ -123,7 +94,7 @@ class ChatsTab extends StatefulWidget {
 
 class _ChatsTabState extends State<ChatsTab> {
   String _query = '';
-  String _filter = 'all'; // all | unread | groups | pinned
+  String _filter = 'all';
 
   ShadowStore get store => widget.store;
 
@@ -168,8 +139,7 @@ class _ChatsTabState extends State<ChatsTab> {
   void _openThread(ChatThread t) {
     store.markRead(t.id);
     Navigator.of(context).push(
-      MaterialPageRoute(
-          builder: (_) => ChatScreen(store: store, threadId: t.id)),
+      MaterialPageRoute(builder: (_) => ChatScreen(store: store, threadId: t.id)),
     );
   }
 
@@ -190,9 +160,7 @@ class _ChatsTabState extends State<ChatsTab> {
               },
             ),
             ListTile(
-              leading: Icon(t.muted
-                  ? Icons.volume_up_outlined
-                  : Icons.volume_off_outlined),
+              leading: Icon(t.muted ? Icons.volume_up_outlined : Icons.volume_off_outlined),
               title: Text(t.muted ? s.t('unmute') : s.t('mute')),
               onTap: () {
                 Navigator.pop(ctx);
@@ -201,8 +169,7 @@ class _ChatsTabState extends State<ChatsTab> {
             ),
             ListTile(
               leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
-              title: Text(s.t('clear_chat'),
-                  style: const TextStyle(color: Colors.redAccent)),
+              title: Text(s.t('clear_chat'), style: const TextStyle(color: Colors.redAccent)),
               onTap: () async {
                 Navigator.pop(ctx);
                 final ok = await showDialog<bool>(
@@ -234,9 +201,16 @@ class _ChatsTabState extends State<ChatsTab> {
     final s = store.strings;
     final theme = Theme.of(context);
     final list = _visible();
+    final me = store.currentUser;
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.t('chats')),
+        title: Row(
+          children: [
+            const ShadowLogo(size: 38),
+            const SizedBox(width: 10),
+            Text(s.t('app_name')),
+          ],
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.person_add_outlined),
@@ -247,23 +221,41 @@ class _ChatsTabState extends State<ChatsTab> {
               builder: (_) => _NewChatSheet(store: store),
             ),
           ),
+          PopupMenuButton<String>(
+            tooltip: s.t('settings'),
+            onSelected: (v) {
+              if (v == 'profile') {
+                Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => SettingsScreen(store: store)));
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'profile', child: Text(s.t('profile'))),
+              PopupMenuItem(value: 'settings', child: Text(s.t('settings'))),
+            ],
+          ),
         ],
       ),
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
               decoration: InputDecoration(
                 hintText: s.t('search_hint'),
                 prefixIcon: const Icon(Icons.search),
                 filled: true,
+                fillColor: theme.colorScheme.surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: BorderSide.none,
+                ),
               ),
               onChanged: (v) => setState(() => _query = v),
             ),
           ),
           SizedBox(
-            height: 42,
+            height: 40,
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -299,113 +291,99 @@ class _ChatsTabState extends State<ChatsTab> {
                 ? EmptyState(
                     icon: Icons.chat_bubble_outline,
                     title: s.t('no_chats'),
-                    subtitle: s.t('no_chats_sub'),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 90),
+                    subtitle: s.t('no_chats_sub'))
+                : ListView.builder(
+                    padding: const EdgeInsets.only(top: 6, bottom: 90),
                     itemCount: list.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
                     itemBuilder: (context, i) {
                       final t = list[i];
                       final last = t.lastMessage;
-                      final me = store.currentUser?.username ?? '';
-                      final mine = last?.senderUsername == me;
-                      final preview = last == null
-                          ? t.subtitle
-                          : (mine ? '${s.t('you')}: ' : '') +
-                              (last.text.isEmpty
-                                  ? (last.attachmentKind == 'photo'
-                                      ? s.t('photo_attached')
-                                      : s.t('file_attached'))
-                                  : last.text);
-                      return Card(
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14, vertical: 6),
-                          leading: Stack(
-                            children: [
-                              UserAvatar(
-                                name: t.title,
-                                imagePath:
-                                    store.users[t.username]?.avatarPath,
-                                radius: 26,
-                              ),
-                              if (t.isOnline)
-                                PositionedDirectional(
-                                  bottom: 1,
-                                  end: 1,
-                                  child: Container(
-                                    width: 12,
-                                    height: 12,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: const Color(0xFF12B76A),
-                                      border: Border.all(
-                                          color: theme.colorScheme.surface,
-                                          width: 2),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          title: Row(
-                            children: [
-                              Expanded(
-                                child: NameWithBadge(t.title,
-                                    verified: t.verified,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontSize: 15.5)),
-                              ),
-                              if (t.muted)
-                                const Icon(Icons.volume_off,
-                                    size: 16, color: Colors.grey),
-                              if (t.pinned)
-                                const Icon(Icons.push_pin,
-                                    size: 15, color: ShadowPalette.teal),
-                              if (last != null)
-                                Text(_timeLabel(last.time),
-                                    style: theme.textTheme.bodySmall),
-                            ],
-                          ),
-                          subtitle: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  preview,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontWeight: t.unread > 0
-                                        ? FontWeight.w800
-                                        : FontWeight.w400,
-                                    color: t.unread > 0
-                                        ? theme.colorScheme.onSurface
-                                        : null,
-                                  ),
+                      final mine = last?.senderUsername == (me?.username ?? '');
+                      String preview;
+                      if (last == null) {
+                        preview = t.subtitle;
+                      } else if (last.isPoll) {
+                        preview = '📊 ${last.pollQuestion ?? ''}';
+                      } else if (last.isVoice) {
+                        preview = '🎤 ${s.t('voice_message')}';
+                      } else if (last.attachmentKind == 'photo') {
+                        preview = (mine ? '${s.t('you')}: ' : '') + s.t('photo_attached');
+                      } else if (last.attachmentKind == 'file') {
+                        preview = (mine ? '${s.t('you')}: ' : '') + s.t('file_attached');
+                      } else {
+                        preview = (mine ? '${s.t('you')}: ' : '') + last.text;
+                      }
+                      final unread = t.unread > 0;
+                      return ListTile(
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                        leading: UserAvatar(
+                          name: t.title,
+                          imagePath: store.users[t.username]?.avatarPath,
+                          radius: 27,
+                          online: t.isOnline,
+                        ),
+                        title: Row(
+                          children: [
+                            Expanded(
+                              child: NameWithBadge(t.title,
+                                  verified: t.verified,
+                                  style: theme.textTheme.titleMedium
+                                      ?.copyWith(fontSize: 16)),
+                            ),
+                            if (last != null)
+                              Text(_timeLabel(last.time),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: unread ? FontWeight.w800 : FontWeight.w500,
+                                    color: unread
+                                        ? ShadowPalette.teal
+                                        : theme.textTheme.bodySmall?.color,
+                                  )),
+                          ],
+                        ),
+                        subtitle: Row(
+                          children: [
+                            if (mine && last != null && store.readReceipts)
+                              Icon(Icons.done_all,
+                                  size: 17,
+                                  color: theme.textTheme.bodySmall?.color),
+                            if (t.muted)
+                              const Icon(Icons.volume_off, size: 16, color: Colors.grey),
+                            if (t.pinned)
+                              const Icon(Icons.push_pin, size: 15, color: ShadowPalette.teal),
+                            Expanded(
+                              child: Text(
+                                preview,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: unread ? FontWeight.w800 : FontWeight.w400,
+                                  color: unread
+                                      ? theme.colorScheme.onSurface
+                                      : theme.textTheme.bodySmall?.color,
                                 ),
                               ),
-                              if (t.unread > 0)
-                                Container(
-                                  margin: const EdgeInsetsDirectional.only(start: 8),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: ShadowPalette.teal,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    '${t.unread}',
+                            ),
+                            if (unread)
+                              Container(
+                                margin: const EdgeInsetsDirectional.only(start: 8),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: ShadowPalette.teal,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Text('${t.unread}',
                                     style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 12,
-                                        fontWeight: FontWeight.w800),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          onTap: () => _openThread(t),
-                          onLongPress: () => _threadMenu(t),
+                                        fontWeight: FontWeight.w800)),
+                              ),
+                          ],
                         ),
+                        onTap: () => _openThread(t),
+                        onLongPress: () => _threadMenu(t),
                       );
                     },
                   ),
@@ -420,8 +398,7 @@ class _FilterChip extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  const _FilterChip(
-      {required this.label, required this.selected, required this.onTap});
+  const _FilterChip({required this.label, required this.selected, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -433,7 +410,7 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
-/// New chat / new group sheet: search people by username or name.
+/// New chat / new group sheet.
 class _NewChatSheet extends StatefulWidget {
   final ShadowStore store;
   const _NewChatSheet({super.key, required this.store});
@@ -531,8 +508,7 @@ class _NewChatSheetState extends State<_NewChatSheet> {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(s.t('select_members'),
-                    style: theme.textTheme.bodySmall),
+                Text(s.t('select_members'), style: theme.textTheme.bodySmall),
                 const SizedBox(height: 8),
               ],
               TextField(
@@ -547,8 +523,7 @@ class _NewChatSheetState extends State<_NewChatSheet> {
                 child: matches.isEmpty
                     ? EmptyState(
                         icon: Icons.person_search_outlined,
-                        title: s.t('no_users_found'),
-                      )
+                        title: s.t('no_users_found'))
                     : ListView.builder(
                         itemCount: matches.length,
                         itemBuilder: (context, i) {
@@ -560,10 +535,8 @@ class _NewChatSheetState extends State<_NewChatSheet> {
                               name: u.displayName,
                               radius: 24,
                             ),
-                            title: NameWithBadge(u.displayName,
-                                verified: u.verified),
-                            subtitle: Text(u.handle,
-                                textDirection: TextDirection.ltr),
+                            title: NameWithBadge(u.displayName, verified: u.verified),
+                            subtitle: Text(u.handle, textDirection: TextDirection.ltr),
                             trailing: _groupMode
                                 ? Checkbox(
                                     value: checked,
@@ -575,8 +548,7 @@ class _NewChatSheetState extends State<_NewChatSheet> {
                                       }
                                     }),
                                   )
-                                : const Icon(Icons.arrow_forward_ios,
-                                    size: 16),
+                                : const Icon(Icons.arrow_forward_ios, size: 16),
                             onTap: () {
                               if (_groupMode) {
                                 setState(() {
@@ -591,8 +563,8 @@ class _NewChatSheetState extends State<_NewChatSheet> {
                                 Navigator.pop(context);
                                 Navigator.of(context).push(
                                   MaterialPageRoute(
-                                      builder: (_) => ChatScreen(
-                                          store: store, threadId: t.id)),
+                                      builder: (_) =>
+                                          ChatScreen(store: store, threadId: t.id)),
                                 );
                               }
                             },
@@ -602,8 +574,7 @@ class _NewChatSheetState extends State<_NewChatSheet> {
               ),
               if (_groupMode)
                 FilledButton(
-                  onPressed: _selected.isEmpty ||
-                          _groupNameCtrl.text.trim().isEmpty
+                  onPressed: _selected.isEmpty || _groupNameCtrl.text.trim().isEmpty
                       ? null
                       : () {
                           final t = store.createGroup(
@@ -613,13 +584,11 @@ class _NewChatSheetState extends State<_NewChatSheet> {
                           Navigator.pop(context);
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                                builder: (_) => ChatScreen(
-                                    store: store, threadId: t.id)),
+                                builder: (_) =>
+                                    ChatScreen(store: store, threadId: t.id)),
                           );
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                                content:
-                                    Text(store.strings.t('group_created'))),
+                            SnackBar(content: Text(store.strings.t('group_created'))),
                           );
                         },
                   child: Text(s.t('create_group_btn')),

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../core/models.dart';
 import '../core/store.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -79,23 +78,21 @@ class SettingsScreen extends StatelessWidget {
           // Language
           _SectionTitle(s.t('language')),
           Card(
-            child: Column(
-              children: [
-                RadioListTile<String>(
-                  value: 'ar',
-                  groupValue: store.languageCode,
-                  title: Text(s.t('language_ar')),
-                  subtitle: const Text('العربية — اتجاه من اليمين لليُسر (RTL)'),
-                  onChanged: (v) => store.setLanguage(v ?? 'ar'),
-                ),
-                RadioListTile<String>(
-                  value: 'en',
-                  groupValue: store.languageCode,
-                  title: Text(s.t('language_en')),
-                  subtitle: const Text('English — Left to Right (LTR)'),
-                  onChanged: (v) => store.setLanguage(v ?? 'en'),
-                ),
-              ],
+            child: RadioGroup<String>(
+              groupValue: store.languageCode,
+              onChanged: (v) => store.setLanguage(v ?? 'ar'),
+              child: const Column(
+                children: [
+                  RadioListTile<String>(
+                    value: 'ar',
+                    title: Text('العربية'),
+                  ),
+                  RadioListTile<String>(
+                    value: 'en',
+                    title: Text('English'),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -103,31 +100,29 @@ class SettingsScreen extends StatelessWidget {
           // Appearance
           _SectionTitle(s.t('app_theme')),
           Card(
-            child: Column(
-              children: [
+            child: RadioGroup<String>(
+              groupValue: store.themeMode,
+              onChanged: (v) => store.setThemeMode(v ?? 'dark'),
+              child: Column(
+                children: [
                 RadioListTile<String>(
                   value: 'dark',
-                  groupValue: store.themeMode,
                   title: Text(s.t('dark')),
                   secondary: const Icon(Icons.dark_mode_outlined),
-                  onChanged: (v) => store.setThemeMode(v ?? 'dark'),
                 ),
                 RadioListTile<String>(
                   value: 'light',
-                  groupValue: store.themeMode,
                   title: Text(s.t('light')),
                   secondary: const Icon(Icons.light_mode_outlined),
-                  onChanged: (v) => store.setThemeMode(v ?? 'light'),
                 ),
                 RadioListTile<String>(
                   value: 'system',
-                  groupValue: store.themeMode,
                   title: Text(s.t('follow_system')),
                   secondary: const Icon(Icons.phone_android_outlined),
-                  onChanged: (v) => store.setThemeMode(v ?? 'system'),
                 ),
               ],
             ),
+          ),
           ),
           const SizedBox(height: 16),
 
@@ -242,7 +237,7 @@ class SettingsScreen extends StatelessWidget {
               leading: const ShadowLogo(size: 44),
               title: Text(s.t('app_name')),
               subtitle: Text(
-                  '${s.t('about_app_sub')}\n${s.t('version_label')}: 2.0.0'),
+                  '${s.t('about_app_sub')}\n${s.t('version_label')}: 3.0.0'),
             ),
           ),
           const SizedBox(height: 20),
