@@ -78,6 +78,16 @@ class ChatMessage {
   String? attachmentPath;
   int voiceSeconds;
   String? reaction;
+  Map<String, String> reactions = {};
+  bool starred = false;
+  bool forwarded = false;
+  String? forwardedFrom;
+  String status = 'sent'; // sent | delivered | read
+  bool disappearing = false;
+  bool viewedOnce = false;
+  String? locationName;
+  double? lat;
+  double? lng;
   // poll
   String? pollQuestion;
   List<PollOption> pollOptions;
@@ -97,10 +107,20 @@ class ChatMessage {
     this.attachmentPath,
     this.voiceSeconds = 0,
     this.reaction,
+    Map<String, String>? reactions,
+    this.starred = false,
+    this.forwarded = false,
+    this.forwardedFrom,
+    this.status = 'sent',
+    this.disappearing = false,
+    this.viewedOnce = false,
+    this.locationName,
+    this.lat,
+    this.lng,
     this.pollQuestion,
     this.pollOptions = const [],
     this.pollMultiple = false,
-  });
+  }) : reactions = reactions ?? {};
 
   bool get isVoice => attachmentKind == 'voice';
   bool get isPoll => pollQuestion != null && pollOptions.isNotEmpty;
@@ -120,6 +140,16 @@ class ChatMessage {
         'attachmentPath': attachmentPath,
         'voiceSeconds': voiceSeconds,
         'reaction': reaction,
+        'reactions': reactions,
+        'starred': starred,
+        'forwarded': forwarded,
+        'forwardedFrom': forwardedFrom,
+        'status': status,
+        'disappearing': disappearing,
+        'viewedOnce': viewedOnce,
+        'locationName': locationName,
+        'lat': lat,
+        'lng': lng,
         'pollQuestion': pollQuestion,
         'pollOptions': pollOptions.map((o) => o.toJson()).toList(),
         'pollMultiple': pollMultiple,
@@ -139,6 +169,16 @@ class ChatMessage {
         attachmentPath: j['attachmentPath'] as String?,
         voiceSeconds: (j['voiceSeconds'] as num?)?.toInt() ?? 0,
         reaction: j['reaction'] as String?,
+        reactions: (j['reactions'] as Map?)?.map((k, v) => MapEntry(k.toString(), v.toString())),
+        starred: j['starred'] as bool? ?? false,
+        forwarded: j['forwarded'] as bool? ?? false,
+        forwardedFrom: j['forwardedFrom'] as String?,
+        status: j['status'] as String? ?? 'sent',
+        disappearing: j['disappearing'] as bool? ?? false,
+        viewedOnce: j['viewedOnce'] as bool? ?? false,
+        locationName: j['locationName'] as String?,
+        lat: (j['lat'] as num?)?.toDouble(),
+        lng: (j['lng'] as num?)?.toDouble(),
         pollQuestion: j['pollQuestion'] as String?,
         pollOptions: (j['pollOptions'] as List?)
                 ?.map((e) => PollOption.fromJson(Map<String, dynamic>.from(e as Map)))
@@ -163,6 +203,9 @@ class ChatThread {
   bool isOnline;
   String lastSeenLabel;
   bool verified;
+  bool typing = false;
+  String? pinnedMessageId;
+  int disappearHours = 0; // 0 off
 
   ChatThread({
     required this.id,
@@ -179,6 +222,9 @@ class ChatThread {
     this.isOnline = false,
     this.lastSeenLabel = '',
     this.verified = false,
+    this.typing = false,
+    this.pinnedMessageId,
+    this.disappearHours = 0,
   });
 
   ChatMessage? get lastMessage => messages.isEmpty ? null : messages.last;
@@ -198,6 +244,9 @@ class ChatThread {
         'isOnline': isOnline,
         'lastSeenLabel': lastSeenLabel,
         'verified': verified,
+        'typing': typing,
+        'pinnedMessageId': pinnedMessageId,
+        'disappearHours': disappearHours,
       };
 
   factory ChatThread.fromJson(Map<String, dynamic> j) => ChatThread(
@@ -219,6 +268,9 @@ class ChatThread {
         isOnline: j['isOnline'] as bool? ?? false,
         lastSeenLabel: j['lastSeenLabel'] as String? ?? '',
         verified: j['verified'] as bool? ?? false,
+        typing: j['typing'] as bool? ?? false,
+        pinnedMessageId: j['pinnedMessageId'] as String?,
+        disappearHours: (j['disappearHours'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -230,6 +282,8 @@ class ChannelPost {
   String? attachmentName;
   String? attachmentKind;
   String? attachmentPath;
+  Map<String, String> reactions = {};
+  int forwards = 0;
 
   ChannelPost({
     required this.id,
@@ -239,13 +293,17 @@ class ChannelPost {
     this.attachmentName,
     this.attachmentKind,
     this.attachmentPath,
-  });
+    Map<String, String>? reactions,
+    this.forwards = 0,
+  }) : reactions = reactions ?? {};
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'text': text,
         'time': time.toIso8601String(),
         'views': views,
+        'reactions': reactions,
+        'forwards': forwards,
         'attachmentName': attachmentName,
         'attachmentKind': attachmentKind,
         'attachmentPath': attachmentPath,

@@ -145,6 +145,11 @@ class ShadowStore extends ChangeNotifier {
         'aiTasks', jsonEncode(aiTasks.map((t) => t.toJson()).toList()));
   }
 
+  Future<void> saveNow() async {
+    await _save();
+    notifyListeners();
+  }
+
   Future<void> _saveUsersOnly() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
@@ -674,6 +679,154 @@ class ShadowStore extends ChangeNotifier {
     final t = threadById(threadId);
     if (t == null || t.unread == 0) return;
     t.unread = 0;
+    // my messages become read
+    final me = currentUser?.username;
+    if (me != null) {
+      for (final m in t.messages) {
+        if (m.senderUsername == me && m.status == 'sent') m.status = 'delivered';
+      }
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  /// Multi-emoji reactions (Telegram/WhatsApp style): my emoji per message,
+  /// stored by username; toggling same emoji removes it.
+  Future<void> toggleReaction(String threadId, String messageId, String emoji) async {
+    final t = threadById(threadId);
+    final me = currentUser;
+    if (t == null || me == null) return;
+    for (final m in t.messages) {
+      if (m.id == messageId) {
+        if (m.reactions[me.username] == emoji) {
+          m.reactions.remove(me.username);
+          if (m.reaction == emoji) m.reaction = null;
+        } else {
+          m.reactions[me.username] = emoji;
+          m.reaction = emoji;
+        }
+        break;
+      }
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> toggleStar(String threadId, String messageId) async {
+    final t = threadById(threadId);
+    if (t == null) return;
+    for (final m in t.messages) {
+      if (m.id == messageId) { m.starred = !m.starred; break; }
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  List<ChatMessage> starredMessages() {
+    final out = <ChatMessage>[];
+    for (final t in threads) {
+      for (final m in t.messages) {
+        if (m.starred) out.add(m);
+      }
+    }
+    out.sort((a, b) => b.time.compareTo(a.time));
+    return out;
+  }
+
+  Future<void> forwardMessage(String fromThreadId, String messageId, String toThreadId) async {
+    final from = threadById(fromThreadId);
+    final to = threadById(toThreadId);
+    final me = currentUser;
+    if (from == null || to == null || me == null) return;
+    ChatMessage? src;
+    for (final m in from.messages) { if (m.id == messageId) { src = m; break; } }
+    if (src == null) return;
+    to.messages.add(ChatMessage(
+      id: 'f_${DateTime.now().millisecondsSinceEpoch}_${src.id.hashCode.abs()}',
+      senderUsername: me.username,
+      senderName: me.displayName,
+      text: src.text,
+      time: DateTime.now(),
+      attachmentName: src.attachmentName,
+      attachmentKind: src.attachmentKind,
+      attachmentPath: src.attachmentPath,
+      voiceSeconds: src.voiceSeconds,
+      forwarded: true,
+      forwardedFrom: src.senderName,
+      pollQuestion: src.pollQuestion,
+      pollOptions: src.pollOptions.map((o) => PollOption(text: o.text, votes: o.votes, votedByMe: false)).toList(),
+      pollMultiple: src.pollMultiple,
+    ));
+    to.unread += 1;
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> pinMessage(String threadId, String messageId) async {
+    final t = threadById(threadId);
+    if (t == null) return;
+    t.pinnedMessageId = t.pinnedMessageId == messageId ? null : messageId;
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> setDisappear(String threadId, int hours) async {
+    final t = threadById(threadId);
+    if (t == null) return;
+    t.disappearHours = hours;
+    if (hours > 0) {
+      final cutoff = DateTime.now().subtract(Duration(hours: hours));
+      t.messages.removeWhere((m) => m.time.isBefore(cutoff));
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  void setTyping(String threadId, bool v) {
+    final t = threadById(threadId);
+    if (t == null || t.typing == v) return;
+    t.typing = v;
+    notifyListeners();
+  }
+
+  /// Search messages across all threads (Telegram global search).
+  List<({ChatThread thread, ChatMessage message})> searchMessages(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return const [];
+    final out = <({ChatThread thread, ChatMessage message})>[];
+    for (final t in threads) {
+      for (final m in t.messages) {
+        if (m.text.toLowerCase().contains(q) || (m.pollQuestion ?? '').toLowerCase().contains(q)) {
+          out.add((thread: t, message: m));
+        }
+      }
+    }
+    out.sort((a, b) => b.message.time.compareTo(a.message.time));
+    return out.take(60).toList();
+  }
+
+  Future<void> reactToPost(String channelId, String postId, String emoji) async {
+    final ch = channels.where((c) => c.id == channelId).firstOrNull;
+    final me = currentUser;
+    if (ch == null || me == null) return;
+    for (final p in ch.posts) {
+      if (p.id == postId) {
+        if (p.reactions[me.username] == emoji) {
+          p.reactions.remove(me.username);
+        } else {
+          p.reactions[me.username] = emoji;
+        }
+        break;
+      }
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> incrementPostViews(String channelId) async {
+    final ch = channels.where((c) => c.id == channelId).firstOrNull;
+    if (ch == null) return;
+    for (final p in ch.posts) { p.views += 1; }
     await _save();
     notifyListeners();
   }

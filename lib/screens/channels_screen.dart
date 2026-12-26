@@ -394,6 +394,30 @@ class _ChannelDetailScreenState extends State<ChannelDetailScreen> {
                                         ?.copyWith(height: 1.45)),
                               const SizedBox(height: 10),
                               Row(
+                                children: ['❤️', '🔥', '👍', '😂', '😮']
+                                    .map((e) => Padding(
+                                          padding: const EdgeInsetsDirectional.only(end: 2),
+                                          child: InkWell(
+                                            borderRadius: BorderRadius.circular(14),
+                                            onTap: () => store.reactToPost(ch.id, p.id, e),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(4),
+                                              child: Text(e, style: const TextStyle(fontSize: 19)),
+                                            ),
+                                          ),
+                                        ))
+                                    .toList(),
+                              ),
+                              if (p.reactions.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    p.reactions.values.toSet().join(' '),
+                                    style: const TextStyle(fontSize: 15),
+                                  ),
+                                ),
+                              const SizedBox(height: 8),
+                              Row(
                                 children: [
                                   Icon(Icons.visibility_outlined,
                                       size: 16,

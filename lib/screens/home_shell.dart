@@ -8,6 +8,7 @@ import 'ai_screen.dart';
 import 'channels_screen.dart';
 import 'chat_screen.dart';
 import 'nearby_screen.dart';
+import 'search_screen.dart';
 import 'settings_screen.dart';
 
 /// Main shell v3: teal app bar, WhatsApp-style chat list, fixed bottom
@@ -168,6 +169,26 @@ class _ChatsTabState extends State<ChatsTab> {
               },
             ),
             ListTile(
+              leading: Icon(t.archived ? Icons.unarchive_outlined : Icons.archive_outlined),
+              title: Text(t.archived ? s.t('unarchive') : s.t('archive')),
+              onTap: () async {
+                Navigator.pop(ctx);
+                t.archived = !t.archived;
+                await store.saveNow();
+                if (context.mounted) setState(() {});
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.mark_email_unread_outlined),
+              title: Text(s.t('mark_unread')),
+              onTap: () async {
+                Navigator.pop(ctx);
+                t.unread = t.unread == 0 ? 1 : t.unread;
+                await store.saveNow();
+                if (context.mounted) setState(() {});
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
               title: Text(s.t('clear_chat'), style: const TextStyle(color: Colors.redAccent)),
               onTap: () async {
@@ -212,6 +233,18 @@ class _ChatsTabState extends State<ChatsTab> {
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.search),
+            tooltip: s.t('search_everywhere'),
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => GlobalSearchScreen(store: store))),
+          ),
+          IconButton(
+            icon: const Icon(Icons.star_outline),
+            tooltip: s.t('starred'),
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => StarredScreen(store: store))),
+          ),
           IconButton(
             icon: const Icon(Icons.person_add_outlined),
             tooltip: s.t('new_chat'),
@@ -300,7 +333,9 @@ class _ChatsTabState extends State<ChatsTab> {
                       final last = t.lastMessage;
                       final mine = last?.senderUsername == (me?.username ?? '');
                       String preview;
-                      if (last == null) {
+                      if (t.typing) {
+                        preview = s.t('typing');
+                      } else if (last == null) {
                         preview = t.subtitle;
                       } else if (last.isPoll) {
                         preview = '📊 ${last.pollQuestion ?? ''}';
@@ -308,6 +343,8 @@ class _ChatsTabState extends State<ChatsTab> {
                         preview = '🎤 ${s.t('voice_message')}';
                       } else if (last.attachmentKind == 'photo') {
                         preview = (mine ? '${s.t('you')}: ' : '') + s.t('photo_attached');
+                      } else if (last.attachmentKind == 'location') {
+                        preview = '📍 ${s.t('send_location')}';
                       } else if (last.attachmentKind == 'file') {
                         preview = (mine ? '${s.t('you')}: ' : '') + s.t('file_attached');
                       } else {
@@ -360,9 +397,11 @@ class _ChatsTabState extends State<ChatsTab> {
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: unread ? FontWeight.w800 : FontWeight.w400,
-                                  color: unread
-                                      ? theme.colorScheme.onSurface
-                                      : theme.textTheme.bodySmall?.color,
+                                  color: t.typing
+                                      ? ShadowPalette.teal
+                                      : unread
+                                          ? theme.colorScheme.onSurface
+                                          : theme.textTheme.bodySmall?.color,
                                 ),
                               ),
                             ),

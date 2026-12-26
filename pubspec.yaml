@@ -21,6 +21,9 @@ dependencies:
   path_provider: ^2.1.4
   record: ^6.1.2
   permission_handler: ^11.3.1
+  audioplayers: ^6.8.1
+  vibration: ^3.3.0
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:

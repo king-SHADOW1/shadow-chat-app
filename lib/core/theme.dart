@@ -209,3 +209,11 @@ Color bubbleIn(Brightness b) =>
     b == Brightness.dark ? ShadowPalette.bubbleInDark : ShadowPalette.bubbleInLight;
 Color bubbleOut(Brightness b) =>
     b == Brightness.dark ? ShadowPalette.bubbleOutDark : ShadowPalette.bubbleOutLight;
+
+LinearGradient chatWallpaperGradient(Brightness b) => LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: b == Brightness.dark
+          ? const [Color(0xFF0B141A), Color(0xFF111B21), Color(0xFF0B141A)]
+          : const [Color(0xFFEAE6DF), Color(0xFFF0F2F5), Color(0xFFE5E0D8)],
+    );

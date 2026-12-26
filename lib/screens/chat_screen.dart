@@ -3,10 +3,14 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../core/media_tools.dart';
 import '../core/models.dart';
 import '../core/permissions.dart';
+import '../core/pulse.dart';
 import '../core/store.dart';
 import '../core/theme.dart';
 import '../widgets/common.dart';
@@ -68,6 +72,8 @@ class _ChatScreenState extends State<ChatScreen> {
       _pendingPhotoPath = null;
       _pendingPhotoName = null;
     });
+    Pulse.send();
+    store.setTyping(widget.threadId, true);
     await store.sendMessage(
       widget.threadId,
       text,
@@ -77,6 +83,9 @@ class _ChatScreenState extends State<ChatScreen> {
       replyToText: replyText,
       replyToSender: replySender,
     );
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) store.setTyping(widget.threadId, false);
+    });
     _scrollDown();
   }
 
@@ -225,9 +234,37 @@ class _ChatScreenState extends State<ChatScreen> {
               title: Text(s.t('send_file')),
               onTap: () async {
                 Navigator.pop(ctx);
+                final picked = await FilePicker.pickFiles(type: FileType.any);
+                if (picked.isEmpty || !mounted) return;
+                final f = picked.first;
                 await store.sendMessage(widget.threadId, s.t('file_attached'),
-                    attachmentName: 'document.pdf', attachmentKind: 'file');
+                    attachmentName: f.name, attachmentKind: 'file', attachmentPath: f.path);
                 _scrollDown();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.location_on_outlined),
+              title: Text(s.t('send_location')),
+              onTap: () async {
+                Navigator.pop(ctx);
+                final s2 = store.strings;
+                final ok = await PermissionService.ensureLocation(
+                  context,
+                  title: s2.t('location_permission_title'),
+                  body: s2.t('location_permission_body'),
+                  openSettingsLabel: s2.t('open_settings'),
+                  cancelLabel: s2.t('cancel'),
+                );
+                if (!ok || !mounted) return;
+                try {
+                  final pos = await Geolocator.getCurrentPosition(
+                      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
+                  if (!mounted) return;
+                  await store.sendMessage(widget.threadId, '',
+                      attachmentKind: 'location',
+                      attachmentName: '${pos.latitude.toStringAsFixed(5)}, ${pos.longitude.toStringAsFixed(5)}');
+                  _scrollDown();
+                } catch (_) {}
               },
             ),
           ],
@@ -271,6 +308,30 @@ class _ChatScreenState extends State<ChatScreen> {
                   _editDialog(msg);
                 },
               ),
+            ListTile(
+              leading: Icon(msg.starred ? Icons.star : Icons.star_outline, color: ShadowPalette.gold),
+              title: Text(msg.starred ? s.t('unstar') : s.t('star')),
+              onTap: () {
+                Navigator.pop(ctx);
+                store.toggleStar(widget.threadId, msg.id);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.forward_outlined),
+              title: Text(s.t('forward')),
+              onTap: () {
+                Navigator.pop(ctx);
+                _forwardSheet(msg);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.push_pin_outlined),
+              title: Text(s.t('pin_message')),
+              onTap: () {
+                Navigator.pop(ctx);
+                store.pinMessage(widget.threadId, msg.id);
+              },
+            ),
             if (mine)
               ListTile(
                 leading: const Icon(Icons.delete_outline, color: Colors.redAccent),
@@ -292,8 +353,8 @@ class _ChatScreenState extends State<ChatScreen> {
                         icon: Text(e, style: const TextStyle(fontSize: 25)),
                         onPressed: () {
                           Navigator.pop(ctx);
-                          store.setReaction(
-                              widget.threadId, msg.id, msg.reaction == e ? null : e);
+                          Pulse.tap();
+                          store.toggleReaction(widget.threadId, msg.id, e);
                         },
                       ),
                     )
@@ -301,6 +362,39 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
             const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _forwardSheet(ChatMessage msg) {
+    final s = store.strings;
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(s.t('forward_to'),
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            ...store.threads
+                .where((th) => th.id != widget.threadId)
+                .take(12)
+                .map((th) => ListTile(
+                      leading: UserAvatar(name: th.title, radius: 22),
+                      title: Text(th.title),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        store.forwardMessage(widget.threadId, msg.id, th.id);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(s.t('forwarded'))));
+                      },
+                    )),
+            const SizedBox(height: 8),
           ],
         ),
       ),
@@ -382,9 +476,11 @@ class _ChatScreenState extends State<ChatScreen> {
                       verified: thread.verified,
                       style: const TextStyle(color: Colors.white, fontSize: 16.5, fontWeight: FontWeight.w800)),
                   Text(
-                    thread.isOnline
-                        ? s.t('online_now')
-                        : (thread.lastSeenLabel.isEmpty ? s.t('last_seen') : thread.lastSeenLabel),
+                    thread.typing
+                        ? s.t('typing')
+                        : thread.isOnline
+                            ? s.t('online_now')
+                            : (thread.lastSeenLabel.isEmpty ? s.t('last_seen') : thread.lastSeenLabel),
                     style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12.5),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -408,6 +504,60 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           PopupMenuButton<String>(
             onSelected: (v) async {
+              if (v == 'groupinfo') {
+                await showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(s.t('group_info')),
+                    content: SizedBox(
+                      width: 320,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${s.t('group_name_label')}: ${thread.title}',
+                              style: const TextStyle(fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 10),
+                          Text('${s.t('members')} (${thread.memberUsernames.length})',
+                              style: const TextStyle(fontWeight: FontWeight.w700)),
+                          const SizedBox(height: 6),
+                          ...thread.memberUsernames.take(12).map((un) => Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 3),
+                                child: Row(
+                                  children: [
+                                    UserAvatar(name: store.users[un]?.displayName ?? un, imagePath: store.users[un]?.avatarPath, radius: 16),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: Text(store.users[un]?.displayName ?? un)),
+                                    Text('@$un', textDirection: TextDirection.ltr, style: theme.textTheme.bodySmall),
+                                  ],
+                                ),
+                              )),
+                        ],
+                      ),
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(s.t('done'))),
+                    ],
+                  ),
+                );
+                return;
+              }
+              if (v == 'disappear') {
+                await showModalBottomSheet<void>(
+                  context: context,
+                  builder: (ctx) => SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ListTile(title: Text(s.t('disappear_off')), onTap: () { Navigator.pop(ctx); store.setDisappear(thread.id, 0); }),
+                        ListTile(title: const Text('24h'), onTap: () { Navigator.pop(ctx); store.setDisappear(thread.id, 24); }),
+                        ListTile(title: const Text('7d'), onTap: () { Navigator.pop(ctx); store.setDisappear(thread.id, 24 * 7); }),
+                      ],
+                    ),
+                  ),
+                );
+                return;
+              }
               if (v == 'pin') await store.togglePin(thread.id);
               if (v == 'mute') await store.toggleMute(thread.id);
               if (v == 'clear') {
@@ -434,6 +584,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   value: 'pin', child: Text(thread.pinned ? s.t('unpin') : s.t('pin'))),
               PopupMenuItem(
                   value: 'mute', child: Text(thread.muted ? s.t('unmute') : s.t('mute'))),
+              if (thread.kind == 'group')
+                PopupMenuItem(value: 'groupinfo', child: Text(s.t('group_info'))),
+              PopupMenuItem(value: 'disappear', child: Text(s.t('disappear'))),
               PopupMenuItem(value: 'clear', child: Text(s.t('clear_chat'))),
             ],
           ),
@@ -441,13 +594,43 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       body: Column(
         children: [
+          if (thread.pinnedMessageId != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              color: theme.colorScheme.surface,
+              child: Row(
+                children: [
+                  const Icon(Icons.push_pin, size: 16, color: ShadowPalette.teal),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      () {
+                        ChatMessage? pm;
+                        for (final x in thread.messages) {
+                          if (x.id == thread.pinnedMessageId) pm = x;
+                        }
+                        return pm == null
+                            ? s.t('pinned_message')
+                            : (pm!.text.isEmpty ? (pm!.pollQuestion ?? pm!.attachmentName ?? '') : pm!.text);
+                      }(),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Expanded(
             child: thread.messages.isEmpty
                 ? EmptyState(
                     icon: Icons.forum_outlined,
                     title: s.t('no_chats'),
                     subtitle: s.t('no_chats_sub'))
-                : ListView.builder(
+                : Container(
+                    decoration: BoxDecoration(gradient: chatWallpaperGradient(theme.brightness)),
+                    child: ListView.builder(
                     controller: _scrollCtrl,
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                     itemCount: thread.messages.length,
@@ -465,6 +648,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         onVote: (idx) => store.votePoll(widget.threadId, m.id, idx),
                       );
                     },
+                    ),
                   ),
           ),
           if (_replyTo != null)
@@ -736,6 +920,19 @@ class _Bubble extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (msg.forwarded)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.forward, size: 13, color: fg.withValues(alpha: 0.6)),
+                      const SizedBox(width: 4),
+                      Text(msg.forwardedFrom != null ? '${storeLabelForwarded(context)} ${msg.forwardedFrom}' : 'Forwarded',
+                          style: TextStyle(fontSize: 11.5, color: fg.withValues(alpha: 0.6), fontStyle: FontStyle.italic)),
+                    ],
+                  ),
+                ),
               if (showSender)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 3),
@@ -796,6 +993,19 @@ class _Bubble extends StatelessWidget {
                     ],
                   ],
                 )
+              else if (msg.attachmentKind == 'location')
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.location_on, color: ShadowPalette.teal, size: 30),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(msg.attachmentName ?? '',
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(color: fg, fontWeight: FontWeight.w700)),
+                    ),
+                  ],
+                )
               else if (msg.attachmentKind == 'file')
                 Row(
                   mainAxisSize: MainAxisSize.min,
@@ -825,12 +1035,17 @@ class _Bubble extends StatelessWidget {
                   ],
                 ],
               ),
-              if (msg.reaction != null)
+              if (msg.starred)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(Icons.star, size: 14, color: ShadowPalette.gold),
+                ),
+              if (msg.reactions.isNotEmpty || msg.reaction != null)
                 Align(
                   alignment: AlignmentDirectional.centerEnd,
                   child: Container(
                     margin: const EdgeInsets.only(top: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.95),
                       borderRadius: BorderRadius.circular(20),
@@ -838,7 +1053,12 @@ class _Bubble extends StatelessWidget {
                         BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 4),
                       ],
                     ),
-                    child: Text(msg.reaction!, style: const TextStyle(fontSize: 14)),
+                    child: Text(
+                      msg.reactions.isNotEmpty
+                          ? msg.reactions.values.toSet().join(' ')
+                          : msg.reaction!,
+                      style: const TextStyle(fontSize: 14),
+                    ),
                   ),
                 ),
             ],
@@ -849,19 +1069,56 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-class _VoiceBody extends StatelessWidget {
+class _VoiceBody extends StatefulWidget {
   final ChatMessage msg;
   final Color fg;
   const _VoiceBody({required this.msg, required this.fg});
+  @override
+  State<_VoiceBody> createState() => _VoiceBodyState();
+}
+
+class _VoiceBodyState extends State<_VoiceBody> {
+  final AudioPlayer _player = AudioPlayer();
+  bool _playing = false;
+
+  @override
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    final path = widget.msg.attachmentPath;
+    if (path == null) return;
+    if (_playing) {
+      await _player.pause();
+      if (mounted) setState(() => _playing = false);
+      return;
+    }
+    try {
+      await _player.play(DeviceFileSource(path));
+      if (mounted) setState(() => _playing = true);
+      _player.onPlayerComplete.listen((_) {
+        if (mounted) setState(() => _playing = false);
+      });
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
+    final msg = widget.msg;
+    final fg = widget.fg;
     final mm = (msg.voiceSeconds ~/ 60).toString();
     final ss = (msg.voiceSeconds % 60).toString().padLeft(2, '0');
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.play_circle_fill, color: fg, size: 34),
+        InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: _toggle,
+          child: Icon(_playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
+              color: fg, size: 38),
+        ),
         const SizedBox(width: 8),
         Icon(Icons.graphic_eq, color: fg.withValues(alpha: 0.7), size: 24),
         const SizedBox(width: 8),
@@ -872,6 +1129,8 @@ class _VoiceBody extends StatelessWidget {
     );
   }
 }
+
+String storeLabelForwarded(BuildContext context) => 'Forwarded from';
 
 class _PollBody extends StatelessWidget {
   final ChatMessage msg;
