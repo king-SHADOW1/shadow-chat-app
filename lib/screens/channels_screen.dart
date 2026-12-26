@@ -1,15 +1,12 @@
-import 'dart:io';
-
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/design.dart';
 import '../core/models.dart';
-import '../core/pulse.dart';
 import '../core/services.dart';
 import '../core/store.dart';
 import '../widgets/common.dart';
-import 'photo_editor_screen.dart';
 
 class ChannelsScreen extends StatefulWidget {
   final ShadowStore store;
@@ -19,357 +16,344 @@ class ChannelsScreen extends StatefulWidget {
 }
 
 class _ChannelsScreenState extends State<ChannelsScreen> {
-  String? _openId;
-  final _postCtrl = TextEditingController();
-
+  String _q = '';
   ShadowStore get store => widget.store;
 
-  @override
-  void dispose() { _postCtrl.dispose(); super.dispose(); }
-
-  String _fmt(int n) {
-    if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(1)}M';
-    if (n >= 1000) return '${(n / 1000).toStringAsFixed(1)}K';
-    return '$n';
+  List<Channel> get _list {
+    var list = store.channels.toList();
+    if (_q.isNotEmpty) {
+      list = list.where((c) => c.name.toLowerCase().contains(_q) || c.username.contains(_q) || c.description.toLowerCase().contains(_q)).toList();
+    }
+    list.sort((a, b) {
+      if (a.subscribed != b.subscribed) return a.subscribed ? -1 : 1;
+      return b.subscribers.compareTo(a.subscribers);
+    });
+    return list;
   }
 
-  String _time(DateTime dt) => '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  void _createChannel() {
+    final s = store.strings;
+    final name = TextEditingController();
+    final user = TextEditingController();
+    final desc = TextEditingController();
+    String? avatarPath;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx2, setLocal) => Container(
+          decoration: BoxDecoration(color: G.surface(context), borderRadius: const BorderRadius.vertical(top: Radius.circular(26))),
+          padding: EdgeInsets.fromLTRB(18, 12, 18, 18 + MediaQuery.of(ctx).viewInsets.bottom),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Center(child: Container(width: 42, height: 4, decoration: BoxDecoration(color: G.muted(context).withValues(alpha: 0.4), borderRadius: BorderRadius.circular(4)))),
+              const SizedBox(height: 12),
+              Text(s.t('new_channel'), style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 16),
+              Center(
+                child: TapScale(
+                  onTap: () async {
+                    final src = await MediaTools.pickSourceSheet(context, galleryLabel: s.t('gallery'), cameraLabel: s.t('camera'));
+                    if (src == null) return;
+                    final raw = await MediaTools.pickRaw(src);
+                    if (raw == null) return;
+                    final copied = await MediaTools.copyToApp(raw, sub: 'avatars');
+                    setLocal(() => avatarPath = copied);
+                  },
+                  child: UserAvatar(imagePath: avatarPath, name: name.text.isEmpty ? 'C' : name.text, radius: 40),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Center(child: Text(s.t('choose_avatar'), style: TextStyle(color: G.muted(context), fontSize: 12))),
+              const SizedBox(height: 14),
+              TextField(controller: name, decoration: InputDecoration(labelText: s.t('channel_name'), hintText: s.t('channel_name_hint')), onChanged: (_) => setLocal(() {})),
+              const SizedBox(height: 10),
+              TextField(controller: user, decoration: InputDecoration(labelText: s.t('channel_username'), hintText: s.t('channel_username_hint'))),
+              const SizedBox(height: 10),
+              TextField(controller: desc, maxLines: 3, decoration: InputDecoration(labelText: s.t('channel_desc'), hintText: s.t('channel_desc_hint'))),
+              const SizedBox(height: 16),
+              GButton(
+                label: s.t('create_channel_btn'),
+                icon: Icons.campaign_outlined,
+                onPressed: () {
+                  if (name.text.trim().isEmpty || user.text.trim().isEmpty) return;
+                  final ch = store.createChannel(name: name.text, username: user.text, description: desc.text, avatarPath: avatarPath);
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.t('channel_created'))));
+                  _openChannel(ch);
+                },
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openChannel(Channel ch) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => _ChannelDetail(store: store, channelId: ch.id)));
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = store.strings;
-    final open = store.channels.where((c) => c.id == _openId).firstOrNull;
-    if (open != null) return _channelDetail(open, s);
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: Row(children: [
-          const Icon(Icons.campaign_outlined, color: G.teal, size: 22),
-          const SizedBox(width: 8),
-          Text(s.t('channels'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
-          const Spacer(),
-          TapScale(
-            onTap: _createChannelSheet,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-              decoration: BoxDecoration(color: G.teal, borderRadius: BorderRadius.circular(18), boxShadow: [BoxShadow(color: G.teal.withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 4))]),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.add, size: 16, color: Colors.white),
-                const SizedBox(width: 4),
-                Text(s.t('new_channel'), style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
-              ]),
-            ),
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.t('channels')),
+        actions: [
+          IconButton(icon: const Icon(Icons.add_circle_outline), tooltip: s.t('new_channel'), onPressed: _createChannel),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton(
+        backgroundColor: G.teal, foregroundColor: Colors.white,
+        onPressed: _createChannel,
+        child: const Icon(Icons.add),
+      ),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+          child: TextField(
+            onChanged: (v) => setState(() => _q = v.toLowerCase()),
+            decoration: InputDecoration(hintText: s.t('search_users'), prefixIcon: const Icon(Icons.search, size: 20, color: G.teal)),
           ),
-        ]),
-      ),
-      const SizedBox(height: 10),
-      Expanded(
-        child: store.channels.isEmpty
-            ? EmptyState(icon: Icons.campaign_outlined, title: s.t('no_channels'), subtitle: s.t('no_channels_sub'))
-            : ListView.builder(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 96),
-                itemCount: store.channels.length,
-                itemBuilder: (ctx, i) => _channelTile(store.channels[i], s),
-              ),
-      ),
-    ]);
-  }
-
-  Widget _channelTile(Channel c, dynamic s) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: TapScale(
-        onTap: () => setState(() => _openId = c.id),
-        child: GlassBox(
-          a: 0.11,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          child: Row(children: [
-            Container(
-              width: 48, height: 48,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                gradient: const LinearGradient(colors: [G.violet, G.teal]),
-              ),
-              alignment: Alignment.center,
-              child: const Icon(Icons.campaign_outlined, color: Colors.white, size: 23),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(child: NameWithBadge(c.name, verified: c.verified, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800))),
-                  if (c.muted) Padding(padding: const EdgeInsetsDirectional.only(start: 5), child: Icon(Icons.volume_off_outlined, size: 14, color: G.muted(context))),
-                ]),
-                const SizedBox(height: 2),
-                Text('${c.handle} • ${_fmt(c.subscribers)} ${s.t('subscribers')}', style: TextStyle(fontSize: 12, color: G.muted(context)), maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (c.description.isNotEmpty) ...[
-                  const SizedBox(height: 3),
-                  Text(c.description, style: TextStyle(fontSize: 12.5, color: G.muted(context)), maxLines: 1, overflow: TextOverflow.ellipsis),
-                ],
-              ]),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                color: c.subscribed ? G.glass(context, a: 0.14) : G.teal,
-                border: Border.all(color: c.subscribed ? G.glass(context, a: 0.16) : G.teal),
-              ),
-              child: Text(c.subscribed ? s.t('subscribed') : s.t('subscribe'),
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: c.subscribed ? G.teal : Colors.white)),
-            ),
-          ]),
         ),
-      ),
+        Expanded(
+          child: _list.isEmpty
+              ? EmptyState(icon: Icons.campaign_outlined, title: s.t('no_channels'), subtitle: s.t('no_channels_sub'))
+              : ListView.builder(
+                  itemCount: _list.length,
+                  itemBuilder: (_, i) {
+                    final ch = _list[i];
+                    return ListTile(
+                      leading: UserAvatar(imagePath: ch.avatarPath, imageUrl: ch.avatarUrl, name: ch.name, radius: 26),
+                      title: NameWithBadge(ch.name, verified: ch.verified, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                      subtitle: Text(
+                        ch.description.isNotEmpty ? ch.description : '${TimeFmt.compact(ch.subscribers)} ${s.t('subscribers')}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: ch.subscribed
+                          ? const Icon(Icons.check_circle, color: G.teal, size: 20)
+                          : Text(TimeFmt.compact(ch.subscribers), style: TextStyle(color: G.muted(context), fontSize: 12)),
+                      onTap: () => _openChannel(ch),
+                    );
+                  },
+                ),
+        ),
+      ]),
     );
   }
+}
 
-  Widget _channelDetail(Channel c, dynamic s) {
-    final me = store.currentUser?.username ?? '';
-    final isOwner = c.ownerUsername == me;
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
-        child: Row(children: [
-          IconButton(icon: const Icon(Icons.arrow_back_outlined, size: 21), onPressed: () => setState(() => _openId = null)),
-          Container(
-            width: 42, height: 42,
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), gradient: const LinearGradient(colors: [G.violet, G.teal])),
-            child: const Icon(Icons.campaign_outlined, color: Colors.white, size: 21),
-          ),
+class _ChannelDetail extends StatefulWidget {
+  final ShadowStore store;
+  final String channelId;
+  const _ChannelDetail({required this.store, required this.channelId});
+  @override
+  State<_ChannelDetail> createState() => _ChannelDetailState();
+}
+
+class _ChannelDetailState extends State<_ChannelDetail> {
+  final _ctrl = TextEditingController();
+  String? _attachPath;
+  String? _attachName;
+
+  ShadowStore get store => widget.store;
+  Channel? get ch => store.channels.where((c) => c.id == widget.channelId).firstOrNull;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      store.subscribePosts(widget.channelId);
+      store.incrementPostViews(widget.channelId);
+    });
+  }
+
+  @override
+  void dispose() { _ctrl.dispose(); super.dispose(); }
+
+  bool get _isOwner {
+    final c = ch;
+    if (c == null) return false;
+    return c.ownerUid == store.myUid || c.ownerUsername == store.myUsername;
+  }
+
+  Future<void> _publish() async {
+    final c = ch;
+    if (c == null) return;
+    await store.addChannelPost(c.id, _ctrl.text,
+        attachmentPath: _attachPath, attachmentName: _attachName,
+        attachmentKind: _attachPath != null ? 'photo' : null);
+    setState(() { _ctrl.clear(); _attachPath = null; _attachName = null; });
+  }
+
+  Future<void> _attachPhoto() async {
+    final src = await MediaTools.pickSourceSheet(context, galleryLabel: store.strings.t('gallery'), cameraLabel: store.strings.t('camera'));
+    if (src == null) return;
+    final raw = await MediaTools.pickRaw(src);
+    if (raw == null) return;
+    final copied = await MediaTools.copyToApp(raw);
+    setState(() { _attachPath = copied; _attachName = copied.split('/').last; });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = store.strings;
+    final c = ch;
+    if (c == null) return Scaffold(appBar: AppBar(), body: EmptyState(icon: Icons.campaign_outlined, title: s.t('no_channels')));
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Row(children: [
+          UserAvatar(imagePath: c.avatarPath, imageUrl: c.avatarUrl, name: c.name, radius: 19),
           const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              NameWithBadge(c.name, verified: c.verified, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
-              Text('${c.handle} • ${_fmt(c.subscribers)} ${s.t('subscribers')}', style: TextStyle(fontSize: 11.5, color: G.muted(context))),
-            ]),
-          ),
-          TapScale(
-            onTap: () => store.toggleChannelMute(c.id),
-            child: Container(
-              width: 38, height: 38,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: G.glass(context, a: 0.12)),
-              child: Icon(c.muted ? Icons.volume_off_outlined : Icons.volume_up_outlined, size: 18, color: c.muted ? G.danger : G.teal),
-            ),
-          ),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            NameWithBadge(c.name, verified: c.verified, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            Text('${TimeFmt.compact(c.subscribers)} ${s.t('subscribers')}', style: TextStyle(fontSize: 12, color: G.muted(context))),
+          ])),
         ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-        child: Row(children: [
-          Expanded(
-            child: TapScale(
-              onTap: () => store.toggleSubscribe(c.id),
-              child: Container(
-                height: 42,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(21),
-                  color: c.subscribed ? G.glass(context, a: 0.14) : G.teal,
-                  border: Border.all(color: c.subscribed ? G.glass(context, a: 0.16) : G.teal),
-                  boxShadow: c.subscribed ? null : [BoxShadow(color: G.teal.withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 4))],
-                ),
-                alignment: Alignment.center,
-                child: Text(c.subscribed ? s.t('subscribed') : s.t('subscribe'),
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: c.subscribed ? G.teal : Colors.white)),
-              ),
-            ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.share_outlined),
+            onPressed: () => shareText('Shadow Chat channel: @${c.username}'),
           ),
-          const SizedBox(width: 8),
-          TapScale(
-            onTap: () {
-              Clipboard.setData(ClipboardData(text: c.handle));
+          IconButton(
+            icon: const Icon(Icons.copy_outlined),
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: '@${c.username}'));
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s.t('copied'))));
             },
-            child: Container(
-              width: 42, height: 42,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: G.glass(context, a: 0.12)),
-              child: const Icon(Icons.share_outlined, size: 18, color: G.teal),
-            ),
           ),
-        ]),
+        ],
       ),
-      if (c.description.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(c.description, style: TextStyle(color: G.muted(context), fontSize: 13)),
+      body: Column(children: [
+        if (c.description.isNotEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            color: G.surface(context),
+            child: Text(c.description, style: TextStyle(color: G.muted(context), fontSize: 13.5)),
           ),
+        Expanded(
+          child: c.posts.isEmpty
+              ? EmptyState(icon: Icons.article_outlined, title: s.t('no_posts'), subtitle: _isOwner ? s.t('owner_post_hint') : s.t('no_posts'))
+              : ListView.builder(
+                  padding: const EdgeInsets.all(12),
+                  itemCount: c.posts.length,
+                  itemBuilder: (_, i) => _postTile(c, c.posts[i]),
+                ),
         ),
-      const SizedBox(height: 10),
-      Expanded(
-        child: c.posts.isEmpty
-            ? EmptyState(icon: Icons.post_add_outlined, title: s.t('no_posts'), subtitle: isOwner ? s.t('owner_post_hint') : null)
-            : ListView.builder(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
-                itemCount: c.posts.length,
-                itemBuilder: (ctx, i) => _postCard(c, c.posts[i], s),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_attachPath != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(color: G.surface(context), borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  const Icon(Icons.image_outlined, color: G.teal, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(_attachName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  IconButton(icon: const Icon(Icons.close, size: 18), onPressed: () => setState(() { _attachPath = null; _attachName = null; })),
+                ]),
               ),
-      ),
-      if (isOwner) _composer(c, s),
-    ]);
-  }
-
-  Widget _postCard(Channel c, ChannelPost p, dynamic s) {
-    final counts = <String, int>{};
-    for (final e in p.reactions.values) { counts[e] = (counts[e] ?? 0) + 1; }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 9),
-      child: GlassBox(
-        a: 0.11,
-        padding: const EdgeInsets.fromLTRB(13, 11, 13, 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Container(
-              width: 32, height: 32,
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(11), gradient: const LinearGradient(colors: [G.violet, G.teal])),
-              child: const Icon(Icons.campaign_outlined, color: Colors.white, size: 16),
-            ),
-            const SizedBox(width: 9),
-            Expanded(child: NameWithBadge(c.name, verified: c.verified, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800))),
-            Text(_time(p.time), style: TextStyle(fontSize: 11, color: G.muted(context))),
-          ]),
-          const SizedBox(height: 9),
-          if (p.attachmentPath != null && File(p.attachmentPath!).existsSync())
-            Padding(
-              padding: const EdgeInsets.only(bottom: 9),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.file(File(p.attachmentPath!), fit: BoxFit.cover, width: double.infinity, height: 190,
-                    errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined, size: 28)),
-              ),
-            ),
-          LinkText(p.text, style: const TextStyle(fontSize: 14, height: 1.4)),
-          const SizedBox(height: 10),
-          Row(children: [
-            for (final e in ['❤️', '🔥', '👍', '🎉'])
-              Padding(
-                padding: const EdgeInsetsDirectional.only(end: 7),
-                child: TapScale(
-                  onTap: () => store.reactToPost(c.id, p.id, e),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      color: (counts[e] ?? 0) > 0 ? G.pink.withValues(alpha: 0.14) : G.glass(context, a: 0.10),
-                      border: Border.all(color: (counts[e] ?? 0) > 0 ? G.pink.withValues(alpha: 0.35) : G.glass(context, a: 0.14)),
-                    ),
-                    child: Text('$e ${counts[e] ?? 0}', style: const TextStyle(fontSize: 12.5)),
+            Row(children: [
+              if (_isOwner) ...[
+                IconButton(icon: const Icon(Icons.photo_library_outlined, color: G.teal), onPressed: _attachPhoto),
+                Expanded(
+                  child: TextField(
+                    controller: _ctrl,
+                    maxLines: 4, minLines: 1,
+                    decoration: InputDecoration(hintText: s.t('write_post')),
                   ),
                 ),
-              ),
-            const Spacer(),
-            Icon(Icons.visibility_outlined, size: 15, color: G.muted(context)),
-            const SizedBox(width: 4),
-            Text('${_fmt(p.views)} ${s.t('views')}', style: TextStyle(fontSize: 11.5, color: G.muted(context))),
-            const SizedBox(width: 10),
-            Icon(Icons.forward_outlined, size: 15, color: G.muted(context)),
-            const SizedBox(width: 4),
-            Text('${p.forwards}', style: TextStyle(fontSize: 11.5, color: G.muted(context))),
+                const SizedBox(width: 8),
+                TapScale(
+                  onTap: _publish,
+                  child: Container(width: 48, height: 48, decoration: const BoxDecoration(shape: BoxShape.circle, color: G.teal), child: const Icon(Icons.send, color: Colors.white, size: 21)),
+                ),
+              ] else ...[
+                Expanded(
+                  child: GButton(
+                    label: c.subscribed ? s.t('subscribed') : s.t('subscribe'),
+                    icon: c.subscribed ? Icons.check : Icons.add,
+                    onPressed: () => store.toggleSubscribe(c.id),
+                  ),
+                ),
+              ],
+            ]),
+            if (_isOwner)
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                TextButton.icon(
+                  onPressed: () => store.toggleChannelMute(c.id),
+                  icon: Icon(c.muted ? Icons.notifications_outlined : Icons.notifications_off_outlined, size: 17),
+                  label: Text(c.muted ? s.t('unmute') : s.t('mute')),
+                ),
+                TextButton.icon(
+                  onPressed: () => store.toggleSubscribe(c.id),
+                  icon: Icon(c.subscribed ? Icons.check : Icons.add, size: 17),
+                  label: Text(c.subscribed ? s.t('subscribed') : s.t('subscribe')),
+                ),
+              ]),
           ]),
-        ]),
-      ),
-    );
-  }
-
-  Widget _composer(Channel c, dynamic s) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-      child: Row(children: [
-        TapScale(
-          onTap: _publishPhoto,
-          child: Container(width: 44, height: 44, decoration: BoxDecoration(shape: BoxShape.circle, color: G.glass(context, a: 0.14)), child: const Icon(Icons.photo_outlined, size: 20, color: G.teal)),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: TextField(
-            controller: _postCtrl,
-            minLines: 1, maxLines: 3,
-            decoration: InputDecoration(hintText: s.t('write_post')),
-            onSubmitted: (_) => _publishText(c),
-          ),
-        ),
-        const SizedBox(width: 8),
-        TapScale(
-          onTap: () => _publishText(c),
-          child: Container(
-            width: 44, height: 44,
-            decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [G.teal, G.tealDark]), boxShadow: [BoxShadow(color: G.teal.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 5))]),
-            child: const Icon(Icons.send_outlined, size: 19, color: Colors.white),
-          ),
         ),
       ]),
     );
   }
 
-  Future<void> _publishText(Channel c) async {
-    final text = _postCtrl.text.trim();
-    if (text.isEmpty) return;
-    _postCtrl.clear();
-    Pulse.send();
-    await store.addChannelPost(c.id, text);
-  }
-
-  Future<void> _publishPhoto() async {
-    final c = store.channels.where((x) => x.id == _openId).firstOrNull;
-    if (c == null) return;
+  Widget _postTile(Channel c, ChannelPost p) {
     final s = store.strings;
-    final source = await MediaTools.pickSourceSheet(context, galleryLabel: s.t('gallery'), cameraLabel: s.t('camera'));
-    if (source == null || !mounted) return;
-    final raw = await MediaTools.pickRaw(source);
-    if (raw == null || !mounted) return;
-    final edited = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => PhotoEditorScreen(store: store, imagePath: raw)),
-    );
-    if (edited == null || !mounted) return;
-    Pulse.send();
-    await store.addChannelPost(c.id, _postCtrl.text.trim(), attachmentPath: edited, attachmentKind: 'photo', attachmentName: s.t('photo_attached'));
-    _postCtrl.clear();
-  }
-
-  void _createChannelSheet() {
-    final s = store.strings;
-    final name = TextEditingController();
-    final user = TextEditingController();
-    final desc = TextEditingController();
-    showModalBottomSheet<void>(
-      context: context, backgroundColor: Colors.transparent, isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: GlassBox(
-            padding: const EdgeInsets.all(16),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                const Icon(Icons.campaign_outlined, color: G.teal, size: 20),
-                const SizedBox(width: 8),
-                Text(s.t('new_channel'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5)),
-              ]),
-              const SizedBox(height: 14),
-              TextField(controller: name, decoration: InputDecoration(labelText: s.t('channel_name'), hintText: s.t('channel_name_hint'))),
-              const SizedBox(height: 10),
-              TextField(controller: user, decoration: InputDecoration(labelText: s.t('channel_username'), hintText: s.t('channel_username_hint'), prefixText: '@ ')),
-              const SizedBox(height: 10),
-              TextField(controller: desc, maxLines: 2, decoration: InputDecoration(labelText: s.t('channel_desc'), hintText: s.t('channel_desc_hint'))),
-              const SizedBox(height: 16),
-              Center(
-                child: GButton(
-                  label: s.t('create_channel_btn'),
-                  icon: Icons.check,
-                  onPressed: () {
-                    if (name.text.trim().isEmpty || user.text.trim().isEmpty) return;
-                    final ch = store.createChannel(name: name.text, username: user.text.replaceAll('@', ''), description: desc.text);
-                    Navigator.pop(ctx);
-                    Pulse.celebrate();
-                    setState(() => _openId = ch.id);
-                  },
-                ),
-              ),
-            ]),
+    final grouped = <String, int>{};
+    for (final e in p.reactions.values) { grouped[e] = (grouped[e] ?? 0) + 1; }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: G.glassCard(context),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          UserAvatar(imagePath: c.avatarPath, imageUrl: c.avatarUrl, name: c.name, radius: 19),
+          const SizedBox(width: 9),
+          Expanded(child: NameWithBadge(c.name, verified: c.verified, style: const TextStyle(fontWeight: FontWeight.w800))),
+          Text(TimeFmt.ago(p.time, isAr: store.isAr), style: TextStyle(fontSize: 12, color: G.muted(context))),
+        ]),
+        const SizedBox(height: 10),
+        if (p.attachmentPath != null || p.attachmentUrl != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: p.attachmentUrl != null && p.attachmentUrl!.isNotEmpty
+                ? CachedNetworkImage(imageUrl: p.attachmentUrl!, width: double.infinity, height: 220, fit: BoxFit.cover)
+                : Image.network(p.attachmentPath!, width: double.infinity, height: 220, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(height: 120, color: G.divider(context), child: const Icon(Icons.broken_image_outlined))),
           ),
-        ),
-      ),
+          const SizedBox(height: 10),
+        ],
+        if (p.text.isNotEmpty) LinkText(p.text, style: const TextStyle(fontSize: 15, height: 1.4)),
+        const SizedBox(height: 10),
+        Row(children: [
+          Icon(Icons.visibility_outlined, size: 16, color: G.muted(context)),
+          const SizedBox(width: 4),
+          Text('${TimeFmt.compact(p.views)} ${s.t('views')}', style: TextStyle(fontSize: 12.5, color: G.muted(context))),
+          const SizedBox(width: 14),
+          Icon(Icons.reply_outlined, size: 16, color: G.muted(context)),
+          const SizedBox(width: 4),
+          Text('${p.forwards}', style: TextStyle(fontSize: 12.5, color: G.muted(context))),
+          const Spacer(),
+          for (final e in ['❤️', '👍', '🔥'])
+            TapScale(
+              onTap: () => store.reactToPost(c.id, p.id, e),
+              child: Container(
+                margin: const EdgeInsetsDirectional.only(start: 5),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: p.reactions[store.myUid] == e ? G.teal.withValues(alpha: 0.16) : G.inputFill(context),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text('$e ${grouped[e] ?? 0}', style: const TextStyle(fontSize: 13)),
+              ),
+            ),
+        ]),
+      ]),
     );
   }
 }

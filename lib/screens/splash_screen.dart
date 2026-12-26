@@ -20,9 +20,8 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     final s = widget.store.strings;
     return Scaffold(
-      body: Stack(fit: StackFit.expand, children: [
-        const MeshBackground(),
-        Center(
+      body: MeshBackground(
+        child: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             ScaleTransition(
               scale: CurvedAnimation(parent: _c, curve: Curves.elasticOut),
@@ -41,7 +40,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             const SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.6, color: G.teal)),
           ]),
         ),
-      ]),
+      ),
     );
   }
 }

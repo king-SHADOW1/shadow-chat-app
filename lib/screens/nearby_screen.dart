@@ -1,6 +1,3 @@
-import 'dart:async';
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
@@ -9,7 +6,7 @@ import '../core/models.dart';
 import '../core/services.dart';
 import '../core/store.dart';
 import '../widgets/common.dart';
-import 'chat_screen.dart';
+import 'home_shell.dart';
 
 class NearbyScreen extends StatefulWidget {
   final ShadowStore store;
@@ -18,174 +15,144 @@ class NearbyScreen extends StatefulWidget {
   State<NearbyScreen> createState() => _NearbyScreenState();
 }
 
-class _NearbyScreenState extends State<NearbyScreen> with SingleTickerProviderStateMixin {
-  bool _loading = true;
-  bool _demo = false;
-  Position? _pos;
-  List<NearbyPerson> _people = [];
-  late final AnimationController _radar = AnimationController(vsync: this, duration: const Duration(seconds: 3))..repeat();
+class _NearbyScreenState extends State<NearbyScreen> {
+  bool _loading = false;
+  String? _error;
+  double? _lat;
+  double? _lng;
 
   ShadowStore get store => widget.store;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
-  @override
-  void dispose() { _radar.dispose(); super.dispose(); }
-
-  String _distLabel(double m) {
+  String _fmtDist(double m) {
     if (m < 1000) return '${m.round()} م';
     return '${(m / 1000).toStringAsFixed(1)} كم';
   }
 
-  void _buildDemo() {
-    final rnd = math.Random(42);
-    _people = store.users.values
-        .where((u) => u.username != store.currentUser?.username)
-        .map((u) => NearbyPerson(
-              username: u.username, displayName: u.displayName, bio: u.bio,
-              online: u.isDemo, verified: u.verified,
-              distanceMeters: (120 + rnd.nextInt(4200)).toDouble(),
-              avatarPath: u.avatarPath,
-            ))
-        .toList()
-      ..sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
-  }
-
-  Future<void> _load() async {
+  Future<void> _refresh() async {
     final s = store.strings;
-    if (!mounted) return;
-    setState(() => _loading = true);
+    setState(() { _loading = true; _error = null; });
     final ok = await Perms.location(context,
         title: s.t('location_permission_title'), body: s.t('location_permission_body'),
         open: s.t('open_settings'), cancel: s.t('cancel'));
-    if (!mounted) return;
-    if (ok) {
-      try {
-        _pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 12)));
-        _demo = false;
-      } catch (_) {
-        _demo = true;
-      }
-    } else {
-      _demo = true;
+    if (!ok || !mounted) {
+      setState(() { _loading = false; _error = s.t('permission_denied'); });
+      return;
     }
-    _buildDemo();
+    try {
+      final pos = await Geolocator.getCurrentPosition();
+      _lat = pos.latitude;
+      _lng = pos.longitude;
+      await store.updateMyLocation(_lat, _lng);
+      if (store.shareLocation == false) {
+        // keep local coords for distance calc without forcing share flag on
+        final me = store.currentUser;
+        if (me != null) { me.lat = _lat; me.lng = _lng; }
+      }
+    } catch (_) {
+      if (mounted) setState(() => _error = s.t('network_error'));
+    }
     if (mounted) setState(() => _loading = false);
+  }
+
+  List<NearbyPerson> get _people {
+    final me = store.currentUser;
+    final lat = _lat ?? me?.lat;
+    final lng = _lng ?? me?.lng;
+    final out = <NearbyPerson>[];
+    for (final u in store.users.values) {
+      if (u.id == store.myUid) continue;
+      double dist = 0;
+      if (lat != null && lng != null && u.lat != null && u.lng != null) {
+        dist = TimeFmt.distanceMeters(lat, lng, u.lat!, u.lng!);
+      }
+      out.add(NearbyPerson(
+        uid: u.id, username: u.username, displayName: u.displayName, bio: u.bio,
+        online: u.isOnline, verified: u.verified, distanceMeters: dist,
+        avatarPath: u.avatarPath, avatarUrl: u.avatarUrl,
+      ));
+    }
+    out.sort((a, b) => a.distanceMeters.compareTo(b.distanceMeters));
+    return out;
   }
 
   @override
   Widget build(BuildContext context) {
     final s = store.strings;
+    final people = _people;
     return Scaffold(
-      appBar: AppBar(title: Text(s.t('nearby'))),
-      body: MeshBackground(
-        child: SafeArea(
-          child: Column(children: [
-            const SizedBox(height: 10),
-            // radar
-            SizedBox(
-              width: 150, height: 150,
-              child: AnimatedBuilder(
-                animation: _radar,
-                builder: (_, __) {
-                  final t = _radar.value;
-                  return Stack(alignment: Alignment.center, children: [
-                    for (var i = 0; i < 3; i++)
-                      Container(
-                        width: 60 + ((t + i / 3) % 1) * 85,
-                        height: 60 + ((t + i / 3) % 1) * 85,
-                        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: G.teal.withValues(alpha: 0.28 * (1 - ((t + i / 3) % 1))))),
-                      ),
-                    Container(
-                      width: 54, height: 54,
-                      decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [G.teal, G.tealDark]), boxShadow: [BoxShadow(color: G.teal.withValues(alpha: 0.4), blurRadius: 14)]),
-                      child: const Icon(Icons.near_me_outlined, color: Colors.white, size: 24),
-                    ),
-                  ]);
-                },
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(_demo ? s.t('nearby_demo_note') : s.t('radar_hint'), textAlign: TextAlign.center, style: TextStyle(color: G.muted(context), fontSize: 12.5)),
-            if (_pos != null)
-              Text('${_pos!.latitude.toStringAsFixed(4)}, ${_pos!.longitude.toStringAsFixed(4)}', style: const TextStyle(fontSize: 11.5, color: G.teal, fontWeight: FontWeight.w700), textDirection: TextDirection.ltr),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(children: [
-                Expanded(child: Text(s.t('nearby_sub'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5))),
-                TapScale(
-                  onTap: _load,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(color: G.teal.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(18), border: Border.all(color: G.teal.withValues(alpha: 0.3))),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.refresh_outlined, size: 15, color: G.teal),
-                      const SizedBox(width: 5),
-                      Text(s.t('refresh_location'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: G.teal)),
-                    ]),
-                  ),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: _loading
-                  ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const CircularProgressIndicator(color: G.teal, strokeWidth: 2.6),
-                      const SizedBox(height: 12),
-                      Text(s.t('finding_nearby'), style: TextStyle(color: G.muted(context))),
-                    ]))
-                  : _people.isEmpty
-                      ? EmptyState(icon: Icons.radar_outlined, title: s.t('no_results'), subtitle: s.t('nearby_sub'))
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
-                          itemCount: _people.length,
-                          itemBuilder: (ctx, i) => _personTile(_people[i], s),
-                        ),
-            ),
-          ]),
-        ),
+      appBar: AppBar(
+        title: Text(s.t('nearby')),
+        actions: [
+          IconButton(icon: const Icon(Icons.refresh), tooltip: s.t('refresh_location'), onPressed: _loading ? null : _refresh),
+        ],
       ),
-    );
-  }
-
-  Widget _personTile(NearbyPerson p, dynamic s) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: TapScale(
-        onTap: () {
-          final t = store.getOrCreateDirect(p.username);
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(store: store, threadId: t.id)));
-        },
-        child: GlassBox(
-          a: 0.11,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      body: Column(children: [
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(color: G.teal.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(18)),
           child: Row(children: [
-            UserAvatar(imagePath: p.avatarPath, name: p.displayName, radius: 24, online: p.online),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                NameWithBadge(p.displayName, verified: p.verified, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-                Text('${p.handle}${p.bio.isNotEmpty ? ' • ${p.bio}' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: G.muted(context))),
-              ]),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(color: G.teal.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14), border: Border.all(color: G.teal.withValues(alpha: 0.28))),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.location_on_outlined, size: 13, color: G.teal),
-                const SizedBox(width: 4),
-                Text(_distLabel(p.distanceMeters), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: G.teal)),
-              ]),
-            ),
+            const Icon(Icons.radar_outlined, color: G.teal, size: 26),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(s.t('nearby_sub'), style: const TextStyle(fontWeight: FontWeight.w800)),
+              Text(_lat != null ? '${_lat!.toStringAsFixed(4)}, ${_lng!.toStringAsFixed(4)}' : s.t('finding_nearby'),
+                  style: TextStyle(fontSize: 12.5, color: G.muted(context))),
+              Text(s.t('radar_hint'), style: TextStyle(fontSize: 12, color: G.muted(context))),
+            ])),
+            if (_loading) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: G.teal)),
           ]),
         ),
-      ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: Row(children: [
+              const Icon(Icons.error_outline, size: 16, color: G.danger),
+              const SizedBox(width: 6),
+              Expanded(child: Text(_error!, style: const TextStyle(color: G.danger, fontSize: 13))),
+              TextButton(onPressed: _refresh, child: Text(s.t('try_again'))),
+            ]),
+          ),
+        Expanded(
+          child: _loading && people.isEmpty
+              ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const CircularProgressIndicator(color: G.teal),
+                  const SizedBox(height: 12),
+                  Text(s.t('finding_nearby')),
+                ]))
+              : people.isEmpty
+                  ? EmptyState(icon: Icons.person_search_outlined, title: s.t('no_results'), subtitle: s.t('nearby_sub'))
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      itemCount: people.length,
+                      itemBuilder: (_, i) {
+                        final p = people[i];
+                        final hasCoords = _lat != null && store.userById(p.uid)?.lat != null;
+                        return ListTile(
+                          leading: UserAvatar(imagePath: p.avatarPath, imageUrl: p.avatarUrl, name: p.displayName, radius: 26, online: p.online),
+                          title: NameWithBadge(p.displayName, verified: p.verified, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                          subtitle: Text(p.bio.isNotEmpty ? p.bio : '@${p.username}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                          trailing: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(color: G.teal.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(14)),
+                            child: Text(hasCoords ? _fmtDist(p.distanceMeters) : '—', style: const TextStyle(color: G.teal, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                          ),
+                          onTap: () {
+                            final t = store.getOrCreateDirect(p.uid);
+                            openChat(context, store, t);
+                          },
+                        );
+                      },
+                    ),
+        ),
+      ]),
     );
   }
 }

@@ -35,15 +35,14 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submit() async {
     if (_busy) return;
     setState(() { _busy = true; _error = null; });
-    await Future.delayed(const Duration(milliseconds: 350));
     String? err;
     if (_isLogin) {
-      err = store.login(username: _user.text, password: _pass.text);
+      err = await store.login(username: _user.text, password: _pass.text);
     } else {
       if (_pass.text != _confirm.text) {
         err = 'password_mismatch';
       } else {
-        err = store.register(
+        err = await store.register(
           username: _user.text,
           password: _pass.text,
           displayName: _name.text.trim().isEmpty ? _user.text.trim() : _name.text.trim(),
@@ -65,9 +64,8 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final s = store.strings;
     return Scaffold(
-      body: Stack(fit: StackFit.expand, children: [
-        const MeshBackground(),
-        SafeArea(
+      body: MeshBackground(
+        child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -78,9 +76,12 @@ class _AuthScreenState extends State<AuthScreen> {
               const SizedBox(height: 4),
               Text(s.t('tagline'), style: TextStyle(color: G.muted(context), fontSize: 13)),
               const SizedBox(height: 20),
-              // segmented tabs (small, glass)
-              GlassBox(
-                a: 0.14,
+              Container(
+                decoration: BoxDecoration(
+                  color: G.surface(context),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: G.divider(context)),
+                ),
                 padding: const EdgeInsets.all(5),
                 child: Row(children: [
                   Expanded(child: _tab(s.t('login'), _isLogin, () => setState(() { _isLogin = true; _error = null; }))),
@@ -92,7 +93,6 @@ class _AuthScreenState extends State<AuthScreen> {
                   textAlign: TextAlign.center, style: TextStyle(color: G.muted(context), fontSize: 13)),
               const SizedBox(height: 16),
               GlassBox(
-                a: 0.13,
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   TextField(
@@ -156,12 +156,12 @@ class _AuthScreenState extends State<AuthScreen> {
               Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.shield_outlined, size: 15, color: G.muted(context)),
                 const SizedBox(width: 6),
-                Text(s.t('security_note'), style: TextStyle(color: G.muted(context), fontSize: 12)),
+                Flexible(child: Text(store.firebaseEnabled ? s.t('security_note') : s.t('firebase_local_note'), style: TextStyle(color: G.muted(context), fontSize: 12), textAlign: TextAlign.center)),
               ]),
             ]),
           ),
         ),
-      ]),
+      ),
     );
   }
 
@@ -173,8 +173,7 @@ class _AuthScreenState extends State<AuthScreen> {
         height: 40,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          color: active ? G.teal.withValues(alpha: 0.92) : Colors.transparent,
-          boxShadow: active ? [BoxShadow(color: G.teal.withValues(alpha: 0.30), blurRadius: 10, offset: const Offset(0, 4))] : null,
+          color: active ? G.teal : Colors.transparent,
         ),
         alignment: Alignment.center,
         child: Text(label, style: TextStyle(color: active ? Colors.white : G.muted(context), fontWeight: FontWeight.w800, fontSize: 14)),

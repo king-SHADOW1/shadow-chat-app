@@ -1,11 +1,15 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../core/design.dart';
 import '../core/pulse.dart';
+import '../core/services.dart';
 
 /// Glass logo: rounded bubble with bold S.
 class ShadowLogo extends StatelessWidget {
@@ -58,12 +62,13 @@ class NameWithBadge extends StatelessWidget {
 
 class UserAvatar extends StatelessWidget {
   final String? imagePath;
+  final String? imageUrl;
   final String name;
   final double radius;
   final bool online;
-  const UserAvatar({super.key, this.imagePath, required this.name, this.radius = 24, this.online = false});
+  const UserAvatar({super.key, this.imagePath, this.imageUrl, required this.name, this.radius = 24, this.online = false});
 
-  static const _colors = [Color(0xFF00C2A8), Color(0xFF3FA9F5), Color(0xFF7C6CFF), Color(0xFFFF6B9D), Color(0xFFFF9F43), Color(0xFF26C6DA), Color(0xFFAB47BC), Color(0xFF78909C)];
+  static const _colors = [Color(0xFF00A884), Color(0xFF2AABEE), Color(0xFF7C6CFF), Color(0xFFFF6B9D), Color(0xFFFF9F43), Color(0xFF26C6DA), Color(0xFFAB47BC), Color(0xFF78909C)];
 
   Color _colorFor(String n) {
     var h = 0;
@@ -74,20 +79,36 @@ class UserAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final initial = name.trim().isEmpty ? 'S' : name.trim()[0].toUpperCase();
-    final hasImg = imagePath != null && imagePath!.isNotEmpty && File(imagePath!).existsSync();
+    final hasLocal = imagePath != null && imagePath!.isNotEmpty && File(imagePath!).existsSync();
+    final hasNet = imageUrl != null && imageUrl!.isNotEmpty;
+    final fallback = Center(child: Text(initial, style: TextStyle(color: Colors.white, fontSize: radius * 0.85, fontWeight: FontWeight.w800)));
+    Widget inner;
+    if (hasNet) {
+      inner = CachedNetworkImage(
+        imageUrl: imageUrl!,
+        width: radius * 2, height: radius * 2, fit: BoxFit.cover,
+        placeholder: (_, __) => fallback,
+        errorWidget: (_, __, ___) => hasLocal
+            ? Image.file(File(imagePath!), width: radius * 2, height: radius * 2, fit: BoxFit.cover)
+            : fallback,
+      );
+    } else if (hasLocal) {
+      inner = Image.file(File(imagePath!), width: radius * 2, height: radius * 2, fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => fallback);
+    } else {
+      inner = fallback;
+    }
     final avatar = Container(
       width: radius * 2, height: radius * 2,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: _colorFor(name), boxShadow: [BoxShadow(color: _colorFor(name).withValues(alpha: 0.30), blurRadius: 8, offset: const Offset(0, 3))]),
-      child: hasImg
-          ? ClipOval(child: Image.file(File(imagePath!), width: radius * 2, height: radius * 2, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Center(child: Text(initial, style: TextStyle(color: Colors.white, fontSize: radius * 0.85, fontWeight: FontWeight.w800)))))
-          : Center(child: Text(initial, style: TextStyle(color: Colors.white, fontSize: radius * 0.85, fontWeight: FontWeight.w800))),
+      decoration: BoxDecoration(shape: BoxShape.circle, color: _colorFor(name)),
+      child: ClipOval(child: inner),
     );
     if (!online) return avatar;
     return Stack(children: [
       avatar,
       PositionedDirectional(
         bottom: 1, end: 1,
-        child: Container(width: radius * 0.5, height: radius * 0.5, decoration: BoxDecoration(shape: BoxShape.circle, color: G.green, border: Border.all(color: Theme.of(context).scaffoldBackgroundColor == Colors.transparent ? Colors.white : Theme.of(context).colorScheme.surface, width: 2))),
+        child: Container(width: radius * 0.5, height: radius * 0.5, decoration: BoxDecoration(shape: BoxShape.circle, color: G.green, border: Border.all(color: G.surface(context), width: 2))),
       ),
     ]);
   }
@@ -169,8 +190,9 @@ final _urlRe = RegExp(r'(https?://[^\s]+|www\.[^\s]+)');
 final _emailRe = RegExp(r'[\w.+-]+@[\w-]+\.[\w.]+');
 final _phoneRe = RegExp(r'\+?\d[\d\s-]{7,}\d');
 
-/// Text with tappable links (Telegram/WhatsApp style). Links open INSIDE the
-/// app in a sliding WebView sheet; emails/phones show a small action sheet.
+/// Text with tappable links (Telegram/WhatsApp style).
+/// URLs open INSIDE the app (WebView sheet, Telegram-style);
+/// emails/phones open real mail/dialer actions.
 class LinkText extends StatelessWidget {
   final String text;
   final TextStyle? style;
@@ -194,8 +216,10 @@ class LinkText extends StatelessWidget {
             if (kind == 'url') {
               final url = s.startsWith('http') ? s : 'https://$s';
               openInApp(context, url);
+            } else if (kind == 'email') {
+              MediaOpener.mailto(s);
             } else {
-              _otherLinkSheet(context, s, kind);
+              MediaOpener.tel(s.replaceAll(' ', ''));
             }
           },
       ));
@@ -216,31 +240,10 @@ class LinkText extends StatelessWidget {
     }
     return Text.rich(TextSpan(children: spans), style: baseStyle);
   }
-
-  void _otherLinkSheet(BuildContext context, String value, String kind) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: GlassBox(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              ListTile(
-                leading: Icon(kind == 'email' ? Icons.mail_outline : Icons.phone_outlined, color: G.teal),
-                title: Text(value, textDirection: TextDirection.ltr),
-                onTap: () => Navigator.pop(ctx),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Open a URL inside the app (sliding sheet with WebView) — Telegram style.
+/// The browser button now really opens it externally.
 void openInApp(BuildContext context, String url) {
   final title = Uri.tryParse(url)?.host ?? url;
   showModalBottomSheet<void>(
@@ -290,12 +293,57 @@ class _WebSheetState extends State<_WebSheet> {
           child: Row(children: [
             IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
             Expanded(child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800))),
-            IconButton(icon: const Icon(Icons.open_in_browser_outlined), onPressed: () => Navigator.pop(context)),
+            IconButton(
+              icon: const Icon(Icons.open_in_browser_outlined),
+              onPressed: () async {
+                await launchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication);
+                if (mounted) Navigator.pop(context);
+              },
+            ),
           ]),
         ),
         if (_loading) const LinearProgressIndicator(color: G.teal, minHeight: 2),
         Expanded(child: WebViewWidget(controller: _ctrl)),
       ]),
+    );
+  }
+}
+
+/// Share helper (channels, profiles, messages).
+Future<void> shareText(String text) async {
+  try {
+    await Share.share(text);
+  } catch (_) {}
+}
+
+/// Real waveform bars from recorded amplitudes (or placeholder pattern).
+class WaveformBars extends StatelessWidget {
+  final List<double> values;
+  final Color color;
+  final double height;
+  final int count;
+  const WaveformBars({super.key, required this.values, required this.color, this.height = 26, this.count = 28});
+
+  @override
+  Widget build(BuildContext context) {
+    final vals = values.isEmpty
+        ? List.generate(count, (i) => 0.35 + 0.4 * ((i * 37) % 10) / 10)
+        : values;
+    final shown = vals.length <= count ? vals : vals.sublist(vals.length - count);
+    return SizedBox(
+      height: height,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final v in shown)
+            Container(
+              width: 3,
+              height: (3 + v * (height - 6)).clamp(3, height),
+              margin: const EdgeInsetsDirectional.only(end: 2.5),
+              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2)),
+            ),
+        ],
+      ),
     );
   }
 }
