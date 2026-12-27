@@ -3,38 +3,56 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'pulse.dart';
 
-/// Shadow Chat design system v5 — WhatsApp simplicity + Telegram power.
-/// Solid surfaces (no heavy blur on lists), chat bubbles with tails,
-/// soft shadows only where it matters, alive micro-interactions.
+/// Shadow Chat design system v6 — deep violet identity (see reference):
+/// dark navy-violet background, violet gradient accents, soft rounded cards,
+/// calm typography. `teal` is kept as a legacy alias for the primary violet
+/// so every existing widget recolors automatically.
 class G {
-  // Brand: WhatsApp teal-green blended with Telegram blue accents.
-  static const teal = Color(0xFF00A884); // WhatsApp green
-  static const tealDark = Color(0xFF008069);
-  static const telegram = Color(0xFF2AABEE);
-  static const violet = Color(0xFF7C6CFF);
+  // Brand: deep violet gradient family.
+  static const violet = Color(0xFF7C5CFF);
+  static const violetDeep = Color(0xFF5B21B6);
+  static const violetDark = Color(0xFF4C1D95);
+  static const violetLight = Color(0xFFA78BFA);
+  static const teal = violet; // legacy alias -> primary violet
+  static const tealDark = violetDeep; // legacy alias
+  static const telegram = Color(0xFF8B7CFF);
   static const pink = Color(0xFFFF6B9D);
   static const gold = Color(0xFFFFB020);
-  static const blue = Color(0xFF3FA9F5);
-  static const verified = Color(0xFF1DA1F2);
-  static const danger = Color(0xFFFF4D5E);
-  static const green = Color(0xFF25D366);
+  static const blue = Color(0xFF60A5FA);
+  static const verified = Color(0xFF5B8CFF);
+  static const danger = Color(0xFFFF4D6D);
+  static const green = Color(0xFF2FE6A7);
 
-  static const rSm = 12.0;
-  static const rMd = 18.0;
-  static const rLg = 26.0;
+  static const rSm = 14.0;
+  static const rMd = 22.0;
+  static const rLg = 28.0;
+
+  static const brandGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [violetLight, violet, violetDeep],
+  );
 
   static bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 
-  static Color ink(BuildContext c) => isDark(c) ? const Color(0xFFE9EDEF) : const Color(0xFF111B21);
-  static Color muted(BuildContext c) => isDark(c) ? const Color(0xFF8696A0) : const Color(0xFF667781);
-  static Color surface(BuildContext c) => isDark(c) ? const Color(0xFF111B21) : Colors.white;
-  static Color appBg(BuildContext c) => isDark(c) ? const Color(0xFF0B141A) : const Color(0xFFF0F2F5);
-  static Color chatBg(BuildContext c) => isDark(c) ? const Color(0xFF0B141A) : const Color(0xFFEAE2D6);
-  static Color divider(BuildContext c) => isDark(c) ? const Color(0xFF1F2C34) : const Color(0xFFE9EDEF);
-  static Color inputFill(BuildContext c) => isDark(c) ? const Color(0xFF1F2C34) : const Color(0xFFF0F2F5);
+  static Color ink(BuildContext c) => isDark(c) ? const Color(0xFFF2F3FF) : const Color(0xFF171233);
+  static Color muted(BuildContext c) => isDark(c) ? const Color(0xFF8A90B8) : const Color(0xFF6E6A8A);
+  static Color surface(BuildContext c) => isDark(c) ? const Color(0xFF151A33) : Colors.white;
+  static Color cardBg(BuildContext c) => surface(c);
+  static Color appBg(BuildContext c) => isDark(c) ? const Color(0xFF0D1026) : const Color(0xFFF4F2FF);
+  static Color chatBg(BuildContext c) => isDark(c) ? const Color(0xFF0D1026) : const Color(0xFFEDEBFF);
+  static Color divider(BuildContext c) => isDark(c) ? const Color(0xFF232946) : const Color(0xFFE4E0FF);
+  static Color inputFill(BuildContext c) => isDark(c) ? const Color(0xFF1B2140) : const Color(0xFFF0EEFF);
 
-  static Color sentBubble(BuildContext c) => isDark(c) ? const Color(0xFF005C4B) : const Color(0xFFD9FDD3);
-  static Color receivedBubble(BuildContext c) => isDark(c) ? const Color(0xFF1F2C34) : Colors.white;
+  static Color sentBubble(BuildContext c) => isDark(c) ? const Color(0xFF6D28D9) : const Color(0xFF7C5CFF);
+  static LinearGradient sentBubbleGradient(BuildContext c) => LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: isDark(c)
+            ? const [Color(0xFF8B5CF6), Color(0xFF6D28D9)]
+            : const [Color(0xFF7C5CFF), Color(0xFF5B21B6)],
+      );
+  static Color receivedBubble(BuildContext c) => isDark(c) ? const Color(0xFF1B2140) : Colors.white;
 
   /// Kept for API compatibility with older widgets: returns a soft tint.
   static Color glass(BuildContext c, {double a = 0.14}) =>
@@ -44,9 +62,9 @@ class G {
     return BoxDecoration(
       color: surface(c),
       borderRadius: BorderRadius.circular(r),
-      border: Border.all(color: divider(c)),
+      border: Border.all(color: divider(c).withValues(alpha: 0.7)),
       boxShadow: [
-        BoxShadow(color: Colors.black.withValues(alpha: isDark(c) ? 0.18 : 0.05), blurRadius: 10, offset: const Offset(0, 3)),
+        BoxShadow(color: Colors.black.withValues(alpha: isDark(c) ? 0.22 : 0.05), blurRadius: 12, offset: const Offset(0, 4)),
       ],
     );
   }
@@ -55,8 +73,8 @@ class G {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: dark
-            ? const [Color(0xFF07131F), Color(0xFF0B2233), Color(0xFF101A2E), Color(0xFF07131F)]
-            : const [Color(0xFFEAF6FF), Color(0xFFE7FBF3), Color(0xFFF3EEFF), Color(0xFFFFF4E5)],
+            ? const [Color(0xFF0A0D20), Color(0xFF171038), Color(0xFF0D1026), Color(0xFF0A0D20)]
+            : const [Color(0xFFF3F0FF), Color(0xFFEDE9FF), Color(0xFFF8F4FF), Color(0xFFFFFFFF)],
         stops: const [0, 0.35, 0.7, 1],
       );
 }
@@ -72,9 +90,9 @@ class MeshBackground extends StatelessWidget {
       DecoratedBox(decoration: BoxDecoration(gradient: G.mesh(dark))),
       IgnorePointer(
         child: Stack(children: [
-          Positioned(top: -70, left: -50, child: _blob(G.teal.withValues(alpha: dark ? 0.16 : 0.13), 190)),
-          Positioned(bottom: -60, right: -40, child: _blob(G.violet.withValues(alpha: dark ? 0.13 : 0.10), 170)),
-          Positioned(top: 160, right: 30, child: _blob(G.pink.withValues(alpha: dark ? 0.08 : 0.07), 110)),
+          Positioned(top: -70, left: -50, child: _blob(G.violet.withValues(alpha: dark ? 0.18 : 0.12), 190)),
+          Positioned(bottom: -60, right: -40, child: _blob(G.violetDeep.withValues(alpha: dark ? 0.16 : 0.10), 170)),
+          Positioned(top: 160, right: 30, child: _blob(G.violetLight.withValues(alpha: dark ? 0.10 : 0.08), 110)),
         ]),
       ),
       if (child != null) child!,
@@ -87,7 +105,7 @@ class MeshBackground extends StatelessWidget {
       );
 }
 
-/// WhatsApp-style chat wallpaper: solid color + very faint dot pattern.
+/// Calm chat wallpaper: deep violet-tinted solid + very faint dot pattern.
 class ChatBackdrop extends StatelessWidget {
   final Widget child;
   const ChatBackdrop({super.key, required this.child});
@@ -98,7 +116,7 @@ class ChatBackdrop extends StatelessWidget {
       ColoredBox(color: G.chatBg(context)),
       IgnorePointer(
         child: CustomPaint(
-          painter: _DotsPainter(dark ? Colors.white.withValues(alpha: 0.035) : Colors.black.withValues(alpha: 0.045)),
+          painter: _DotsPainter(G.violet.withValues(alpha: dark ? 0.05 : 0.06)),
         ),
       ),
       child,
@@ -124,7 +142,7 @@ class _DotsPainter extends CustomPainter {
   bool shouldRepaint(covariant _DotsPainter old) => old.color != color;
 }
 
-/// Solid elevated card (v5: no BackdropFilter — lists stay buttery smooth).
+/// Solid elevated card (no BackdropFilter — lists stay buttery smooth).
 /// The `blur`/`a` params are kept for source compatibility and ignored.
 class GlassBox extends StatelessWidget {
   final Widget child;
@@ -172,7 +190,7 @@ class _TapScaleState extends State<TapScale> {
   }
 }
 
-/// Primary pill button (WhatsApp green), compact and centered.
+/// Primary button: violet gradient pill, compact and centered.
 class GButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -185,13 +203,14 @@ class GButton extends StatelessWidget {
     return TapScale(
       onTap: enabled ? onPressed : null,
       child: Container(
-        constraints: const BoxConstraints(minWidth: 168, maxWidth: 320),
-        height: 50,
+        constraints: const BoxConstraints(minWidth: 168, maxWidth: 340),
+        height: 52,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(25),
-          color: enabled ? G.teal : G.muted(context).withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(18),
+          gradient: enabled ? G.brandGradient : null,
+          color: enabled ? null : G.muted(context).withValues(alpha: 0.35),
           boxShadow: enabled
-              ? [BoxShadow(color: G.teal.withValues(alpha: 0.32), blurRadius: 14, offset: const Offset(0, 6))]
+              ? [BoxShadow(color: G.violet.withValues(alpha: 0.35), blurRadius: 16, offset: const Offset(0, 6))]
               : null,
         ),
         child: Center(
@@ -199,7 +218,7 @@ class GButton extends StatelessWidget {
               ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
               : Row(mainAxisSize: MainAxisSize.min, children: [
                   if (icon != null) ...[Icon(icon, color: Colors.white, size: 18), const SizedBox(width: 7)],
-                  Text(label, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800)),
+                  Text(label, style: const TextStyle(color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w700)),
                 ]),
         ),
       ),
@@ -210,52 +229,54 @@ class GButton extends StatelessWidget {
 ThemeData buildAppTheme({required bool isAr, required Brightness b}) {
   final base = isAr ? GoogleFonts.cairo() : GoogleFonts.inter();
   final dark = b == Brightness.dark;
-  final inkC = dark ? const Color(0xFFE9EDEF) : const Color(0xFF111B21);
-  final mutedC = dark ? const Color(0xFF8696A0) : const Color(0xFF667781);
+  final inkC = dark ? const Color(0xFFF2F3FF) : const Color(0xFF171233);
+  final mutedC = dark ? const Color(0xFF8A90B8) : const Color(0xFF6E6A8A);
+  final bgC = dark ? const Color(0xFF0D1026) : const Color(0xFFF4F2FF);
+  final surfC = dark ? const Color(0xFF151A33) : Colors.white;
   final scheme = ColorScheme.fromSeed(
-    seedColor: G.teal,
+    seedColor: G.violet,
     brightness: b,
-    primary: G.teal,
-    secondary: G.telegram,
-    surface: dark ? const Color(0xFF111B21) : Colors.white,
+    primary: G.violet,
+    secondary: G.violetLight,
+    surface: surfC,
     onSurface: inkC,
   );
   return ThemeData(
     useMaterial3: true,
     brightness: b,
     colorScheme: scheme,
-    scaffoldBackgroundColor: dark ? const Color(0xFF0B141A) : const Color(0xFFF0F2F5),
+    scaffoldBackgroundColor: bgC,
     fontFamily: base.fontFamily,
     textTheme: TextTheme(
       bodyLarge: TextStyle(color: inkC, fontFamily: base.fontFamily),
       bodyMedium: TextStyle(color: inkC, fontFamily: base.fontFamily),
       bodySmall: TextStyle(color: mutedC, fontSize: 12.5, fontFamily: base.fontFamily),
-      titleMedium: TextStyle(color: inkC, fontWeight: FontWeight.w800, fontFamily: base.fontFamily),
-      titleLarge: TextStyle(color: inkC, fontWeight: FontWeight.w900, fontFamily: base.fontFamily),
-      headlineSmall: TextStyle(color: inkC, fontWeight: FontWeight.w900, fontFamily: base.fontFamily),
-      headlineMedium: TextStyle(color: inkC, fontWeight: FontWeight.w900, fontFamily: base.fontFamily),
+      titleMedium: TextStyle(color: inkC, fontWeight: FontWeight.w700, fontFamily: base.fontFamily),
+      titleLarge: TextStyle(color: inkC, fontWeight: FontWeight.w800, fontFamily: base.fontFamily),
+      headlineSmall: TextStyle(color: inkC, fontWeight: FontWeight.w800, fontFamily: base.fontFamily),
+      headlineMedium: TextStyle(color: inkC, fontWeight: FontWeight.w800, fontFamily: base.fontFamily),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: dark ? const Color(0xFF111B21) : Colors.white,
+      backgroundColor: bgC,
       foregroundColor: inkC,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
-      titleTextStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: inkC, fontFamily: base.fontFamily),
-      iconTheme: IconThemeData(color: dark ? const Color(0xFFE9EDEF) : const Color(0xFF54656F)),
+      titleTextStyle: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: inkC, fontFamily: base.fontFamily),
+      iconTheme: IconThemeData(color: dark ? const Color(0xFFF2F3FF) : const Color(0xFF6E6A8A)),
     ),
-    dividerTheme: DividerThemeData(color: dark ? const Color(0xFF1F2C34) : const Color(0xFFE9EDEF), thickness: 1),
+    dividerTheme: DividerThemeData(color: dark ? const Color(0xFF232946) : const Color(0xFFE4E0FF), thickness: 1),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark ? const Color(0xFF1F2C34) : const Color(0xFFF0F2F5),
+      fillColor: dark ? const Color(0xFF1B2140) : const Color(0xFFF0EEFF),
       hintStyle: TextStyle(color: mutedC),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide(color: G.teal, width: 1.4)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: const BorderSide(color: G.violet, width: 1.4)),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
     ),
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: dark ? const Color(0xFF1F2C34) : const Color(0xFF111B21),
+      backgroundColor: dark ? const Color(0xFF1B2140) : const Color(0xFF171233),
       contentTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
       behavior: SnackBarBehavior.floating,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -265,8 +286,8 @@ ThemeData buildAppTheme({required bool isAr, required Brightness b}) {
       surfaceTintColor: Colors.transparent,
     ),
     chipTheme: ChipThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      selectedColor: G.teal,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      selectedColor: G.violet,
     ),
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),

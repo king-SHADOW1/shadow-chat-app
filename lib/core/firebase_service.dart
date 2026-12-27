@@ -242,6 +242,13 @@ class FirebaseService {
       if (token != null && id != null) {
         await userDoc(id).set({'fcmToken': token, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
       }
+      // Keep the stored token fresh for the whole session.
+      messaging.onTokenRefresh.listen((fresh) {
+        final me = uid;
+        if (me != null) {
+          userDoc(me).set({'fcmToken': fresh, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true)).catchError((_) {});
+        }
+      });
       return token;
     } catch (_) {
       return null;

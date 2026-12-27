@@ -648,8 +648,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final s = store.strings;
     final mine = m.senderUid == store.myUid;
     final showSender = t.kind == 'group' && !mine;
-    final bg = mine ? G.sentBubble(context) : G.receivedBubble(context);
-    final fg = mine ? (G.isDark(context) ? Colors.white : const Color(0xFF111B21)) : G.ink(context);
+    final bg = G.receivedBubble(context);
+    final fg = mine ? Colors.white : G.ink(context);
 
     Widget content = _messageContent(t, m, fg);
     if (m.viewedOnce && !mine && !m.viewed && m.attachmentKind == 'photo') {
@@ -666,7 +666,8 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
           decoration: BoxDecoration(
-            color: bg,
+            color: mine ? null : bg,
+            gradient: mine ? G.sentBubbleGradient(context) : null,
             borderRadius: BorderRadiusDirectional.only(
               topStart: const Radius.circular(16), topEnd: const Radius.circular(16),
               bottomStart: Radius.circular(mine ? 16 : 4), bottomEnd: Radius.circular(mine ? 4 : 16),

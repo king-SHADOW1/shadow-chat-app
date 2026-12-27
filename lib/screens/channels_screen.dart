@@ -7,6 +7,7 @@ import '../core/models.dart';
 import '../core/services.dart';
 import '../core/store.dart';
 import '../widgets/common.dart';
+import 'stories_screen.dart';
 
 class ChannelsScreen extends StatefulWidget {
   final ShadowStore store;
@@ -111,6 +112,7 @@ class _ChannelsScreenState extends State<ChannelsScreen> {
         child: const Icon(Icons.add),
       ),
       body: Column(children: [
+        _StoriesSection(store: store),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
           child: TextField(
@@ -355,5 +357,78 @@ class _ChannelDetailState extends State<_ChannelDetail> {
         ]),
       ]),
     );
+  }
+}
+
+
+/// WhatsApp-style Updates layout: stories row sits above the channels list.
+class _StoriesSection extends StatelessWidget {
+  final ShadowStore store;
+  const _StoriesSection({required this.store});
+  @override
+  Widget build(BuildContext context) {
+    final s = store.strings;
+    final me = store.currentUser;
+    final byOwner = <String, List<StoryItem>>{};
+    for (final st in store.activeStories) {
+      byOwner.putIfAbsent(st.ownerUid, () => []).add(st);
+    }
+    final owners = byOwner.keys.where((uid) => uid != store.myUid).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+        child: Row(children: [
+          Text(s.t('stories_title'), style: Theme.of(context).textTheme.titleMedium),
+          const Spacer(),
+          TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoriesScreen(store: store))),
+            child: Text(s.t('stories')),
+          ),
+        ]),
+      ),
+      SizedBox(
+        height: 96,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          children: [
+            TapScale(
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoriesScreen(store: store, startAdd: true))),
+              child: SizedBox(
+                width: 68,
+                child: Column(children: [
+                  Stack(children: [
+                    UserAvatar(imagePath: me?.avatarPath, imageUrl: me?.avatarUrl, name: me?.displayName ?? 'S', radius: 26),
+                    PositionedDirectional(
+                      bottom: 0, end: 0,
+                      child: Container(width: 20, height: 20, decoration: BoxDecoration(shape: BoxShape.circle, color: G.violet, border: Border.all(color: G.surface(context), width: 2)), child: const Icon(Icons.add, size: 13, color: Colors.white)),
+                    ),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(s.t('my_story'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                ]),
+              ),
+            ),
+            for (final uid in owners)
+              TapScale(
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoriesScreen(store: store, startOwnerUid: uid))),
+                child: SizedBox(
+                  width: 68,
+                  child: Column(children: [
+                    Container(
+                      padding: const EdgeInsets.all(2.5),
+                      decoration: const BoxDecoration(shape: BoxShape.circle, gradient: G.brandGradient),
+                      child: UserAvatar(imagePath: byOwner[uid]!.first.imagePath, imageUrl: byOwner[uid]!.first.imageUrl, name: byOwner[uid]!.first.ownerName, radius: 24),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(byOwner[uid]!.first.ownerName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+          ],
+        ),
+      ),
+      Divider(height: 1, color: G.divider(context)),
+    ]);
   }
 }

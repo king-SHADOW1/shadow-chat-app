@@ -11,23 +11,24 @@ import '../core/design.dart';
 import '../core/pulse.dart';
 import '../core/services.dart';
 
-/// Glass logo: rounded bubble with bold S.
+/// Brand logo: violet chat bubble with a soft tail corner and bold S.
 class ShadowLogo extends StatelessWidget {
   final double size;
   const ShadowLogo({super.key, this.size = 64});
   @override
   Widget build(BuildContext context) {
+    final r = size * 0.34;
     return Container(
       width: size, height: size,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.32),
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [G.teal, G.tealDark]),
-        boxShadow: [BoxShadow(color: G.teal.withValues(alpha: 0.35), blurRadius: 18, offset: const Offset(0, 8))],
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(r), topRight: Radius.circular(r),
+          bottomRight: Radius.circular(r), bottomLeft: Radius.circular(size * 0.08),
+        ),
+        gradient: G.brandGradient,
+        boxShadow: [BoxShadow(color: G.violet.withValues(alpha: 0.35), blurRadius: 18, offset: const Offset(0, 8))],
       ),
-      child: Stack(alignment: Alignment.center, children: [
-        Text('S', style: TextStyle(color: Colors.white, fontSize: size * 0.52, fontWeight: FontWeight.w900, height: 1)),
-        Positioned(bottom: size * 0.14, right: size * 0.16, child: Container(width: size * 0.10, height: size * 0.10, decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white))),
-      ]),
+      child: Center(child: Text('S', style: TextStyle(color: Colors.white, fontSize: size * 0.52, fontWeight: FontWeight.w900, height: 1))),
     );
   }
 }
@@ -68,7 +69,7 @@ class UserAvatar extends StatelessWidget {
   final bool online;
   const UserAvatar({super.key, this.imagePath, this.imageUrl, required this.name, this.radius = 24, this.online = false});
 
-  static const _colors = [Color(0xFF00A884), Color(0xFF2AABEE), Color(0xFF7C6CFF), Color(0xFFFF6B9D), Color(0xFFFF9F43), Color(0xFF26C6DA), Color(0xFFAB47BC), Color(0xFF78909C)];
+  static const _colors = [Color(0xFF7C5CFF), Color(0xFF5B21B6), Color(0xFF8B5CF6), Color(0xFF6D28D9), Color(0xFF4C1D95), Color(0xFF7C3AED), Color(0xFF673AB7), Color(0xFF512DA8)];
 
   Color _colorFor(String n) {
     var h = 0;

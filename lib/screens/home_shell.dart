@@ -11,7 +11,6 @@ import 'channels_screen.dart';
 import 'chat_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
-import 'stories_screen.dart';
 
 void openChat(BuildContext context, ShadowStore store, ChatThread thread) {
   Navigator.of(context).push(MaterialPageRoute(
@@ -36,7 +35,6 @@ class _HomeShellState extends State<HomeShell> {
     final tabs = [
       _ChatsTab(store: store),
       ChannelsScreen(store: store),
-      StoriesScreen(store: store),
       AiScreen(store: store),
       SettingsScreen(store: store),
     ];
@@ -50,7 +48,7 @@ class _HomeShellState extends State<HomeShell> {
       ),
       floatingActionButton: _tab == 0
           ? FloatingActionButton(
-              backgroundColor: G.teal,
+              backgroundColor: G.violet,
               foregroundColor: Colors.white,
               elevation: 4,
               onPressed: () => showNewChatSheet(context, store),
@@ -69,7 +67,6 @@ class _HomeShellState extends State<HomeShell> {
             label: s.t('chats'),
           ),
           NavigationDestination(icon: const Icon(Icons.campaign_outlined), selectedIcon: const Icon(Icons.campaign), label: s.t('channels')),
-          NavigationDestination(icon: const Icon(Icons.auto_stories_outlined), selectedIcon: const Icon(Icons.auto_stories), label: s.t('stories')),
           NavigationDestination(icon: const Icon(Icons.auto_awesome_outlined), selectedIcon: const Icon(Icons.auto_awesome), label: s.t('ai_assistant')),
           NavigationDestination(icon: const Icon(Icons.settings_outlined), selectedIcon: const Icon(Icons.settings), label: s.t('settings')),
         ],
@@ -278,10 +275,17 @@ class _ChatsTab extends StatefulWidget {
 
 class _ChatsTabState extends State<_ChatsTab> {
   String _filter = 'all';
+  String _query = '';
   ShadowStore get store => widget.store;
 
   List<ChatThread> get _visible {
     var list = store.threads.where((t) => !store.isArchived(t.id)).toList();
+    if (_query.isNotEmpty) {
+      list = list.where((t) =>
+          t.title.toLowerCase().contains(_query) ||
+          t.username.toLowerCase().contains(_query) ||
+          (t.lastMessage?.text.toLowerCase().contains(_query) ?? false)).toList();
+    }
     if (_filter == 'unread') list = list.where((t) => t.unread > 0).toList();
     if (_filter == 'groups') list = list.where((t) => t.kind == 'group').toList();
     if (_filter == 'pinned') list = list.where((t) => store.isPinned(t.id)).toList();
@@ -303,11 +307,11 @@ class _ChatsTabState extends State<_ChatsTab> {
     if (m == null) return t.subtitle.isNotEmpty ? t.subtitle : '@${t.username}';
     final mine = m.senderUid == store.myUid;
     final prefix = mine ? '${s.t('you')}: ' : (t.kind == 'group' ? '${m.senderName}: ' : '');
-    if (m.isVoice) return '${prefix}🎤 ${TimeFmt.duration(m.voiceSeconds)}';
-    if (m.isPhoto) return '${prefix}📷 ${s.t('photo_attached')}';
-    if (m.attachmentKind != null) return '${prefix}📎 ${m.attachmentName ?? s.t('file_attached')}';
-    if (m.locationLat != null) return '${prefix}📍 ${m.locationName ?? s.t('location_label')}';
-    if (m.isPoll) return '${prefix}📊 ${m.pollQuestion ?? ''}';
+    if (m.isVoice) return '${prefix}${s.t('voice_message')} • ${TimeFmt.duration(m.voiceSeconds)}';
+    if (m.isPhoto) return '${prefix}${s.t('photo_attached')}';
+    if (m.attachmentKind != null) return '${prefix}${m.attachmentName ?? s.t('file_attached')}';
+    if (m.locationLat != null) return '${prefix}${s.t('location_label')}${m.locationName != null ? ': ${m.locationName}' : ''}';
+    if (m.isPoll) return '${prefix}${s.t('poll_label')}: ${m.pollQuestion ?? ''}';
     if (m.text.isNotEmpty) return '$prefix${m.text}';
     return prefix;
   }
@@ -345,7 +349,16 @@ class _ChatsTabState extends State<_ChatsTab> {
         ],
       ),
       body: Column(children: [
-        _StoriesRow(store: store),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+          child: TextField(
+            onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+            decoration: InputDecoration(
+              hintText: s.t('search_chats_hint'),
+              prefixIcon: const Icon(Icons.search, size: 20, color: G.violetLight),
+            ),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
           child: Row(children: [
@@ -365,21 +378,11 @@ class _ChatsTabState extends State<_ChatsTab> {
             trailing: Text('${archived.length}', style: TextStyle(color: G.muted(context), fontWeight: FontWeight.w700)),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _ArchivedPage(store: store))),
           ),
-        if (!store.firebaseEnabled)
-          Container(
-            margin: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(color: G.gold.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14)),
-            child: Row(children: [
-              const Icon(Icons.info_outline, size: 16, color: G.gold),
-              const SizedBox(width: 8),
-              Expanded(child: Text(s.t('firebase_local_note'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-            ]),
-          ),
         Expanded(
           child: _visible.isEmpty
               ? EmptyState(icon: Icons.forum_outlined, title: s.t('no_chats'), subtitle: s.t('no_chats_sub'))
               : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 12),
                   itemCount: _visible.length,
                   itemBuilder: (_, i) => _threadTile(context, _visible[i]),
                 ),
@@ -406,7 +409,10 @@ class _ChatsTabState extends State<_ChatsTab> {
   Widget _threadTile(BuildContext context, ChatThread t) {
     final m = t.lastMessage;
     final mine = m != null && m.senderUid == store.myUid;
-    return ListTile(
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: G.glassCard(context, r: 20),
+      child: ListTile(
       leading: UserAvatar(imagePath: t.avatarPath, imageUrl: t.avatarUrl, name: t.title, radius: 26, online: t.isOnline),
       title: Row(children: [
         Expanded(child: NameWithBadge(t.title, verified: t.verified, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
@@ -437,6 +443,7 @@ class _ChatsTabState extends State<_ChatsTab> {
       ]),
       onTap: () => openChat(context, store, t),
       onLongPress: () => _threadMenu(context, t),
+      ),
     );
   }
 
@@ -466,63 +473,6 @@ class _ChatsTabState extends State<_ChatsTab> {
             ]),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _StoriesRow extends StatelessWidget {
-  final ShadowStore store;
-  const _StoriesRow({required this.store});
-  @override
-  Widget build(BuildContext context) {
-    final s = store.strings;
-    final me = store.currentUser;
-    final byOwner = <String, List<StoryItem>>{};
-    for (final st in store.activeStories) {
-      byOwner.putIfAbsent(st.ownerUid, () => []).add(st);
-    }
-    final owners = byOwner.keys.where((uid) => uid != store.myUid).toList();
-    return SizedBox(
-      height: 104,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        children: [
-          TapScale(
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoriesScreen(store: store, startAdd: true))),
-            child: SizedBox(
-              width: 68,
-              child: Column(children: [
-                Stack(children: [
-                  UserAvatar(imagePath: me?.avatarPath, imageUrl: me?.avatarUrl, name: me?.displayName ?? 'S', radius: 27),
-                  PositionedDirectional(
-                    bottom: 0, end: 0,
-                    child: Container(width: 20, height: 20, decoration: BoxDecoration(shape: BoxShape.circle, color: G.teal, border: Border.all(color: G.surface(context), width: 2)), child: const Icon(Icons.add, size: 13, color: Colors.white)),
-                  ),
-                ]),
-                const SizedBox(height: 4),
-                Text(s.t('my_story'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-              ]),
-            ),
-          ),
-          for (final uid in owners)
-            TapScale(
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoriesScreen(store: store, startOwnerUid: uid))),
-              child: SizedBox(
-                width: 68,
-                child: Column(children: [
-                  Container(
-                    padding: const EdgeInsets.all(2.5),
-                    decoration: BoxDecoration(shape: BoxShape.circle, gradient: const LinearGradient(colors: [G.teal, G.telegram, G.violet])),
-                    child: UserAvatar(imagePath: byOwner[uid]!.first.imagePath, imageUrl: byOwner[uid]!.first.imageUrl, name: byOwner[uid]!.first.ownerName, radius: 25),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(byOwner[uid]!.first.ownerName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                ]),
-              ),
-            ),
-        ],
       ),
     );
   }
